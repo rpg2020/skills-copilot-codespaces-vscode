@@ -370,6 +370,32 @@ The company is facing several challenges that require immediate attention as man
     def _get_question_templates(self, competency_area: str) -> List[Dict[str, Any]]:
         """Get question templates for a specific competency area"""
         
+        # Default templates that work for all competency areas
+        default_templates = [
+            {
+                "question_type": "retention",
+                "topic": f"{competency_area.replace('_', ' ')} fundamentals",
+                "template": f"Which of the following is a key principle in {competency_area.replace('_', ' ')}?",
+                "correct_answer": f"Correct principle for {competency_area.replace('_', ' ')}",
+                "distractors": [
+                    f"Incorrect principle A",
+                    f"Incorrect principle B", 
+                    f"Incorrect principle C"
+                ]
+            },
+            {
+                "question_type": "comprehension",
+                "topic": f"{competency_area.replace('_', ' ')} concepts",
+                "template": f"What is the primary objective of {competency_area.replace('_', ' ')}?",
+                "correct_answer": f"Primary objective for {competency_area.replace('_', ' ')}",
+                "distractors": [
+                    f"Secondary objective A",
+                    f"Secondary objective B",
+                    f"Unrelated objective"
+                ]
+            }
+        ]
+        
         templates = {
             "financial_reporting": [
                 {
