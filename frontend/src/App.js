@@ -267,6 +267,78 @@ function App() {
       </div>
     </div>
   );
+
+  const renderCFECases = () => (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold">Historical CFE Cases (2020-2024)</h2>
+        <div className="flex items-center gap-4">
+          <select className="px-3 py-2 border rounded-lg bg-white">
+            <option value="all">All Years</option>
+            <option value="2024">2024</option>
+            <option value="2023">2023</option>
+            <option value="2022">2022</option>
+            <option value="2021">2021</option>
+            <option value="2020">2020</option>
+          </select>
+          <select 
+            value={selectedCompetency} 
+            onChange={(e) => setSelectedCompetency(e.target.value)}
+            className="px-3 py-2 border rounded-lg bg-white"
+          >
+            <option value="all">All Competencies</option>
+            {[...competencyAreas.technical, ...competencyAreas.enabling].map(comp => (
+              <option key={comp.id} value={comp.id}>{comp.name}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {cfeCases.map(caseStudy => (
+          <Card key={caseStudy.case_id} className="hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-red-500">
+            <CardHeader>
+              <div className="flex items-start justify-between">
+                <div>
+                  <CardTitle className="text-lg mb-2">{caseStudy.title}</CardTitle>
+                  <div className="flex items-center gap-2 mb-3">
+                    <Badge variant="destructive" className="bg-red-500">
+                      CFE {caseStudy.case_year}
+                    </Badge>
+                    <Badge variant={caseStudy.difficulty_level === 'advanced' ? 'destructive' : 'secondary'}>
+                      {caseStudy.difficulty_level}
+                    </Badge>
+                    <div className="flex items-center gap-1 text-sm text-gray-600">
+                      <Clock className="h-4 w-4" />
+                      {caseStudy.time_limit_minutes} min
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1 mb-3">
+                    {caseStudy.competency_areas.map(area => (
+                      <Badge key={area} variant="outline" className="text-xs">
+                        {area.replace('_', ' ')}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-gray-600 mb-4 line-clamp-3">{caseStudy.scenario?.substring(0, 200)}...</p>
+              <Button 
+                onClick={() => setSelectedCase(caseStudy)} 
+                className="w-full"
+                variant="outline"
+              >
+                <Play className="h-4 w-4 mr-2" />
+                Practice Historical CFE Case
+              </Button>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
     <div className="space-y-8">
       {/* Welcome Section */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-8 text-white">
