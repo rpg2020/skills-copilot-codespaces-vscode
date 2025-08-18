@@ -78,10 +78,12 @@ class CaseStudy(BaseModel):
     case_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     title: str
     competency_areas: List[str]
-    difficulty_level: str  # beginner, intermediate, advanced
+    difficulty_level: str
     scenario: str
     requirements: List[str]
-    time_limit_minutes: int = 240  # 4 hours like CFE
+    time_limit_minutes: int = 240
+    case_year: Optional[int] = None
+    case_type: str = "practice"  # practice, historical_cfe
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 class PracticeQuestion(BaseModel):
