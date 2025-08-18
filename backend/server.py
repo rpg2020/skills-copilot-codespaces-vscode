@@ -8,13 +8,14 @@ from datetime import datetime, timedelta
 import os
 import uuid
 import json
+import random
 from dotenv import load_dotenv
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 # Load environment variables
 load_dotenv()
 
-app = FastAPI(title="CPA CFE Mastery Platform", version="1.0.0")
+app = FastAPI(title="CPA CFE Mastery Platform", version="2.0.0")
 
 # CORS middleware
 app.add_middleware(
