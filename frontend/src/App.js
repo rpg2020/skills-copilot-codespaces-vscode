@@ -19,7 +19,9 @@ function App() {
   const [userProgress, setUserProgress] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [cases, setCases] = useState([]);
+  const [cfeCases, setCfeCases] = useState([]);
   const [questions, setQuestions] = useState([]);
+  const [quizQuestions, setQuizQuestions] = useState([]);
   const [studyMaterials, setStudyMaterials] = useState([]);
   const [chatHistory, setChatHistory] = useState([]);
   const [currentMessage, setCurrentMessage] = useState('');
