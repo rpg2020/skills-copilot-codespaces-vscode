@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Calendar, BookOpen, Target, MessageSquare, Award, BarChart3, Users, CheckCircle, Clock, Brain, Star, TrendingUp, ChevronRight, Play, User, Settings, Search, Filter, Zap, Shield, Lightbulb, PieChart } from 'lucide-react';
+import { Calendar, BookOpen, Target, MessageSquare, Award, BarChart3, Users, CheckCircle, Clock, Brain, Star, TrendingUp, ChevronRight, Play, User, Settings, Search, Filter, Zap, Shield, Lightbulb, PieChart, Keyboard, FileText, Timer, Activity } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card';
 import { Button } from './components/ui/button';
 import { Progress } from './components/ui/progress';
