@@ -804,14 +804,22 @@ function App() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-6 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-5 mb-8">
+          <TabsList className="grid w-full grid-cols-7 mb-8">
             <TabsTrigger value="dashboard" className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
               Dashboard
             </TabsTrigger>
-            <TabsTrigger value="cases" className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4" />
-              Case Studies
+            <TabsTrigger value="cfe-cases" className="flex items-center gap-2">
+              <FileText className="h-4 w-4" />
+              CFE Cases
+            </TabsTrigger>
+            <TabsTrigger value="typing" className="flex items-center gap-2">
+              <Keyboard className="h-4 w-4" />
+              Typing
+            </TabsTrigger>
+            <TabsTrigger value="quiz" className="flex items-center gap-2">
+              <Brain className="h-4 w-4" />
+              Quizzes
             </TabsTrigger>
             <TabsTrigger value="questions" className="flex items-center gap-2">
               <Target className="h-4 w-4" />
@@ -828,7 +836,9 @@ function App() {
           </TabsList>
 
           <TabsContent value="dashboard">{renderDashboard()}</TabsContent>
-          <TabsContent value="cases">{renderCaseStudies()}</TabsContent>
+          <TabsContent value="cfe-cases">{renderCFECases()}</TabsContent>
+          <TabsContent value="typing">{renderTypingCourse()}</TabsContent>
+          <TabsContent value="quiz">{renderQuizSection()}</TabsContent>
           <TabsContent value="questions">{renderPracticeQuestions()}</TabsContent>
           <TabsContent value="ai-tutor">{renderAITutor()}</TabsContent>
           <TabsContent value="materials">{renderStudyMaterials()}</TabsContent>
