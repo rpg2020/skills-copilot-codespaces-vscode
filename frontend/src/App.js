@@ -29,6 +29,8 @@ function App() {
   const [selectedCase, setSelectedCase] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState({});
+  const [showResults, setShowResults] = useState(false);
+  
   // New states for enhanced features
   const [typingLessons, setTypingLessons] = useState([]);
   const [currentTypingSession, setCurrentTypingSession] = useState(null);
