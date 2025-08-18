@@ -11,7 +11,9 @@ import json
 import random
 from dotenv import load_dotenv
 from emergentintegrations.llm.chat import LlmChat, UserMessage
-from .data_generator import CFEDataGenerator
+import sys
+sys.path.append('/app/backend')
+from data_generator import CFEDataGenerator
 
 # Load environment variables
 load_dotenv()
