@@ -89,12 +89,50 @@ class CaseStudy(BaseModel):
 class PracticeQuestion(BaseModel):
     question_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     competency_area: str
-    proficiency_level: str  # A, B, C
+    proficiency_level: str
     question_text: str
-    options: Optional[List[str]] = None  # For multiple choice
+    question_type: str = "multiple_choice"  # multiple_choice, short_answer, case_analysis
+    options: Optional[List[str]] = None
     correct_answer: str
     explanation: str
     reference_section: str
+    difficulty: str = "medium"  # easy, medium, hard
+    retention_weight: float = 1.0  # for spaced repetition
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+class QuizQuestion(BaseModel):
+    question_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    competency_area: str
+    question_text: str
+    question_type: str = "retention"  # retention, comprehension, application
+    options: List[str]
+    correct_answer: str
+    explanation: str
+    difficulty: str = "medium"
+    memory_technique: Optional[str] = None  # mnemonic, visual, repetition
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+class TypingSession(BaseModel):
+    session_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    session_type: str = "speed_test"  # speed_test, case_practice, accuracy_drill
+    text_content: str
+    wpm: float = 0.0
+    accuracy: float = 0.0
+    duration_seconds: int = 0
+    errors: int = 0
+    completed: bool = False
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+class QuizSession(BaseModel):
+    session_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    competency_area: str
+    questions_attempted: int = 0
+    questions_correct: int = 0
+    score_percentage: float = 0.0
+    retention_score: float = 0.0  # measure of knowledge retention
+    completed: bool = False
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 class ChatMessage(BaseModel):
