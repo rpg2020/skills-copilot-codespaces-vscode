@@ -50,7 +50,8 @@ class User(BaseModel):
     user_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     email: str
-    program_stage: str = "entry_level"  # entry_level, core1, core2, electives, capstone1, capstone2
+    program_stage: str = "entry_level"
+    typing_wpm: float = 0.0
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 class CompetencyProgress(BaseModel):
