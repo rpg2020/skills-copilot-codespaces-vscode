@@ -675,6 +675,29 @@ async def get_user_analytics(user_id: str):
         "exam_readiness": calculate_exam_readiness(progress)
     }
 
+def calculate_retention_score(questions_correct, questions_attempted):
+    """Calculate retention score based on spaced repetition principles"""
+    if questions_attempted == 0:
+        return 0.0
+    
+    accuracy = questions_correct / questions_attempted
+    
+    # Apply spaced repetition weighting
+    # Higher accuracy gets exponential boost for retention
+    if accuracy >= 0.9:
+        retention_multiplier = 1.5
+    elif accuracy >= 0.8:
+        retention_multiplier = 1.2
+    elif accuracy >= 0.7:
+        retention_multiplier = 1.0
+    else:
+        retention_multiplier = 0.8
+    
+    base_score = accuracy * 100
+    retention_score = min(100, base_score * retention_multiplier)
+    
+    return round(retention_score, 2)
+
 def calculate_exam_readiness(progress_data):
     """Calculate overall exam readiness based on competency progress"""
     if not progress_data:
