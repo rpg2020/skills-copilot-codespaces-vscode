@@ -104,20 +104,25 @@ function App() {
     try {
       const userId = JSON.parse(localStorage.getItem('cfe_user') || '{}').user_id || 'demo-user-123';
       
-      // Load all data in parallel
-      const [progressRes, analyticsRes, casesRes, questionsRes, materialsRes] = await Promise.all([
+      const [progressRes, analyticsRes, casesRes, cfeCasesRes, questionsRes, quizQuestionsRes, materialsRes, typingLessonsRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/users/${userId}/progress`).catch(() => ({ data: [] })),
         axios.get(`${BACKEND_URL}/api/users/${userId}/analytics`).catch(() => ({ data: null })),
         axios.get(`${BACKEND_URL}/api/cases`).catch(() => ({ data: [] })),
+        axios.get(`${BACKEND_URL}/api/cfe-cases`).catch(() => ({ data: [] })),
         axios.get(`${BACKEND_URL}/api/questions`).catch(() => ({ data: [] })),
-        axios.get(`${BACKEND_URL}/api/materials`).catch(() => ({ data: [] }))
+        axios.get(`${BACKEND_URL}/api/quiz-questions`).catch(() => ({ data: [] })),
+        axios.get(`${BACKEND_URL}/api/materials`).catch(() => ({ data: [] })),
+        axios.get(`${BACKEND_URL}/api/typing-course`).catch(() => ({ data: [] }))
       ]);
 
       setUserProgress(progressRes.data);
       setAnalytics(analyticsRes.data);
       setCases(casesRes.data);
+      setCfeCases(cfeCasesRes.data);
       setQuestions(questionsRes.data);
+      setQuizQuestions(quizQuestionsRes.data);
       setStudyMaterials(materialsRes.data);
+      setTypingLessons(typingLessonsRes.data);
     } catch (error) {
       console.error('Error loading data:', error);
     }
