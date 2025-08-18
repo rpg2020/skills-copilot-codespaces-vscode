@@ -498,11 +498,22 @@ The company is facing several challenges that require immediate attention as man
             random.shuffle(options)
             
             question_text = template["template"].format("NOT", random.randint(1, 5))
-        else:
+        elif "correct_answer" in template:
             correct_answer = template["correct_answer"]
             options = [correct_answer] + template["distractors"]
             random.shuffle(options)
             question_text = template["template"]
+        else:
+            # Generate default question if template incomplete
+            correct_answer = f"Correct answer for {template.get('topic', 'unknown topic')}"
+            options = [
+                correct_answer,
+                f"Incorrect option A for {template.get('topic', 'unknown')}",
+                f"Incorrect option B for {template.get('topic', 'unknown')}",
+                f"Incorrect option C for {template.get('topic', 'unknown')}"
+            ]
+            random.shuffle(options)
+            question_text = f"Which of the following is correct regarding {template.get('topic', 'this topic')}?"
         
         return {
             "question_id": str(uuid.uuid4()),
