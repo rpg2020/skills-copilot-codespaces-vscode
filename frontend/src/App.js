@@ -29,7 +29,16 @@ function App() {
   const [selectedCase, setSelectedCase] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState({});
-  const [showResults, setShowResults] = useState(false);
+  // New states for enhanced features
+  const [typingLessons, setTypingLessons] = useState([]);
+  const [currentTypingSession, setCurrentTypingSession] = useState(null);
+  const [typingText, setTypingText] = useState('');
+  const [typingStartTime, setTypingStartTime] = useState(null);
+  const [typingStats, setTypingStats] = useState({ wpm: 0, accuracy: 0, errors: 0 });
+  const [quizSession, setQuizSession] = useState(null);
+  const [currentQuizQuestion, setCurrentQuizQuestion] = useState(0);
+  const [quizAnswers, setQuizAnswers] = useState({});
+  const [showQuizResults, setShowQuizResults] = useState(false);
 
   // Competency areas mapping
   const competencyAreas = {
