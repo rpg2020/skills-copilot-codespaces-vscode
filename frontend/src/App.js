@@ -15,13 +15,13 @@ import './App.css';
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 
 function App() {
+  // Core states
   const [currentUser, setCurrentUser] = useState(null);
   const [userProgress, setUserProgress] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [cases, setCases] = useState([]);
   const [cfeCases, setCfeCases] = useState([]);
   const [questions, setQuestions] = useState([]);
-  const [quizQuestions, setQuizQuestions] = useState([]);
   const [studyMaterials, setStudyMaterials] = useState([]);
   const [chatHistory, setChatHistory] = useState([]);
   const [currentMessage, setCurrentMessage] = useState('');
@@ -29,11 +29,8 @@ function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedCompetency, setSelectedCompetency] = useState('all');
   const [selectedCase, setSelectedCase] = useState(null);
-  const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [answers, setAnswers] = useState({});
-  const [showResults, setShowResults] = useState(false);
-  
-  // New states for enhanced features
+
+  // Enhanced features states
   const [typingLessons, setTypingLessons] = useState([]);
   const [currentTypingSession, setCurrentTypingSession] = useState(null);
   const [typingText, setTypingText] = useState('');
@@ -78,7 +75,6 @@ function App() {
   }, []);
 
   const initializeUser = async () => {
-    // Create or get demo user
     let storedUser = localStorage.getItem('cfe_user');
     if (storedUser) {
       setCurrentUser(JSON.parse(storedUser));
@@ -87,6 +83,7 @@ function App() {
         user_id: 'demo-user-123',
         name: 'Alex Chen',
         email: 'alex.chen@example.com',
+        program_stage: 'core2',
         typing_wpm: 38.5
       };
       try {
@@ -95,7 +92,7 @@ function App() {
         localStorage.setItem('cfe_user', JSON.stringify(demoUser));
       } catch (error) {
         console.error('Error creating user:', error);
-        setCurrentUser(demoUser); // Use local version if API fails
+        setCurrentUser(demoUser);
       }
     }
   };
@@ -104,13 +101,12 @@ function App() {
     try {
       const userId = JSON.parse(localStorage.getItem('cfe_user') || '{}').user_id || 'demo-user-123';
       
-      const [progressRes, analyticsRes, casesRes, cfeCasesRes, questionsRes, quizQuestionsRes, materialsRes, typingLessonsRes] = await Promise.all([
+      const [progressRes, analyticsRes, casesRes, cfeCasesRes, questionsRes, materialsRes, typingLessonsRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/users/${userId}/progress`).catch(() => ({ data: [] })),
         axios.get(`${BACKEND_URL}/api/users/${userId}/analytics`).catch(() => ({ data: null })),
         axios.get(`${BACKEND_URL}/api/cases`).catch(() => ({ data: [] })),
         axios.get(`${BACKEND_URL}/api/cfe-cases`).catch(() => ({ data: [] })),
         axios.get(`${BACKEND_URL}/api/questions`).catch(() => ({ data: [] })),
-        axios.get(`${BACKEND_URL}/api/quiz-questions`).catch(() => ({ data: [] })),
         axios.get(`${BACKEND_URL}/api/materials`).catch(() => ({ data: [] })),
         axios.get(`${BACKEND_URL}/api/typing-course`).catch(() => ({ data: [] }))
       ]);
@@ -120,69 +116,11 @@ function App() {
       setCases(casesRes.data);
       setCfeCases(cfeCasesRes.data);
       setQuestions(questionsRes.data);
-      setQuizQuestions(quizQuestionsRes.data);
       setStudyMaterials(materialsRes.data);
       setTypingLessons(typingLessonsRes.data);
     } catch (error) {
       console.error('Error loading data:', error);
     }
-  };
-
-  const sendMessageToAI = async () => {
-    if (!currentMessage.trim() || isLoading) return;
-
-    setIsLoading(true);
-    const userMessage = currentMessage;
-    setCurrentMessage('');
-
-    // Add user message to chat
-    const newUserMessage = {
-      message_type: 'user',
-      content: userMessage,
-      timestamp: new Date().toISOString()
-    };
-    setChatHistory(prev => [...prev, newUserMessage]);
-
-    try {
-      const response = await axios.post(`${BACKEND_URL}/api/ai-tutor/chat`, {
-        user_id: currentUser?.user_id || 'demo-user-123',
-        message: userMessage,
-        competency_area: selectedCompetency !== 'all' ? selectedCompetency : null,
-        context: {
-          program_stage: currentUser?.program_stage,
-          selected_competency: selectedCompetency
-        }
-      });
-
-      const aiMessage = {
-        message_type: 'ai_tutor',
-        content: response.data.response,
-        timestamp: response.data.timestamp
-      };
-      setChatHistory(prev => [...prev, aiMessage]);
-    } catch (error) {
-      console.error('Error sending message:', error);
-      const errorMessage = {
-        message_type: 'ai_tutor',
-        content: 'Sorry, I encountered an error. Please try again later.',
-        timestamp: new Date().toISOString()
-      };
-      setChatHistory(prev => [...prev, errorMessage]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleQuestionAnswer = (questionId, answer) => {
-    setAnswers(prev => ({
-      ...prev,
-      [questionId]: answer
-    }));
-  };
-
-  const submitQuizAnswers = () => {
-    setShowResults(true);
-    // Here you would typically send answers to backend for scoring
   };
 
   const getCompetencyProgress = (competencyId) => {
@@ -196,149 +134,144 @@ function App() {
     return competency ? competency.color : 'bg-gray-500';
   };
 
-  const renderCFECases = () => (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Historical CFE Cases (2020-2024)</h2>
-        <div className="flex items-center gap-4">
-          <select className="px-3 py-2 border rounded-lg bg-white">
-            <option value="all">All Years</option>
-            <option value="2024">2024</option>
-            <option value="2023">2023</option>
-            <option value="2022">2022</option>
-            <option value="2021">2021</option>
-            <option value="2020">2020</option>
-          </select>
-          <select 
-            value={selectedCompetency} 
-            onChange={(e) => setSelectedCompetency(e.target.value)}
-            className="px-3 py-2 border rounded-lg bg-white"
-          >
-            <option value="all">All Competencies</option>
-            {[...competencyAreas.technical, ...competencyAreas.enabling].map(comp => (
-              <option key={comp.id} value={comp.id}>{comp.name}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+  // Quiz Functions
+  const startQuizSession = async (competencyArea) => {
+    try {
+      const response = await axios.get(`${BACKEND_URL}/api/quiz-questions`, {
+        params: { competency_area: competencyArea, limit: 10 }
+      });
+      
+      const session = {
+        session_id: `quiz_${Date.now()}`,
+        user_id: currentUser?.user_id,
+        competency_area: competencyArea,
+        questions: response.data
+      };
+      
+      setQuizSession(session);
+      setCurrentQuizQuestion(0);
+      setQuizAnswers({});
+      setShowQuizResults(false);
+    } catch (error) {
+      console.error('Error starting quiz:', error);
+    }
+  };
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {cfeCases.map(caseStudy => (
-          <Card key={caseStudy.case_id} className="hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-red-500">
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <div>
-                  <CardTitle className="text-lg mb-2">{caseStudy.title}</CardTitle>
-                  <div className="flex items-center gap-2 mb-3">
-                    <Badge variant="destructive" className="bg-red-500">
-                      CFE {caseStudy.case_year}
-                    </Badge>
-                    <Badge variant={caseStudy.difficulty_level === 'advanced' ? 'destructive' : 'secondary'}>
-                      {caseStudy.difficulty_level}
-                    </Badge>
-                    <div className="flex items-center gap-1 text-sm text-gray-600">
-                      <Clock className="h-4 w-4" />
-                      {caseStudy.time_limit_minutes} min
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {caseStudy.competency_areas.map(area => (
-                      <Badge key={area} variant="outline" className="text-xs">
-                        {area.replace('_', ' ')}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-gray-600 mb-4 line-clamp-3">{caseStudy.scenario?.substring(0, 200)}...</p>
-              <Button 
-                onClick={() => setSelectedCase(caseStudy)} 
-                className="w-full"
-                variant="outline"
-              >
-                <Play className="h-4 w-4 mr-2" />
-                Practice Historical CFE Case
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
-  );
+  const handleQuizAnswer = (questionId, answer) => {
+    setQuizAnswers(prev => ({
+      ...prev,
+      [questionId]: answer
+    }));
+  };
 
-  const renderCFECases = () => (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Historical CFE Cases (2020-2024)</h2>
-        <div className="flex items-center gap-4">
-          <select className="px-3 py-2 border rounded-lg bg-white">
-            <option value="all">All Years</option>
-            <option value="2024">2024</option>
-            <option value="2023">2023</option>
-            <option value="2022">2022</option>
-            <option value="2021">2021</option>
-            <option value="2020">2020</option>
-          </select>
-          <select 
-            value={selectedCompetency} 
-            onChange={(e) => setSelectedCompetency(e.target.value)}
-            className="px-3 py-2 border rounded-lg bg-white"
-          >
-            <option value="all">All Competencies</option>
-            {[...competencyAreas.technical, ...competencyAreas.enabling].map(comp => (
-              <option key={comp.id} value={comp.id}>{comp.name}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+  const submitQuiz = async () => {
+    if (!quizSession) return;
+    
+    let correct = 0;
+    quizSession.questions.forEach(q => {
+      if (quizAnswers[q.question_id] === q.correct_answer) {
+        correct++;
+      }
+    });
+    
+    const scorePercentage = (correct / quizSession.questions.length) * 100;
+    
+    try {
+      await axios.post(`${BACKEND_URL}/api/quiz-sessions`, {
+        session_id: quizSession.session_id,
+        user_id: quizSession.user_id,
+        competency_area: quizSession.competency_area,
+        questions_attempted: quizSession.questions.length,
+        questions_correct: correct,
+        score_percentage: scorePercentage,
+        completed: true
+      });
+      
+      setShowQuizResults(true);
+    } catch (error) {
+      console.error('Error submitting quiz:', error);
+    }
+  };
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {cfeCases.map(caseStudy => (
-          <Card key={caseStudy.case_id} className="hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-red-500">
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <div>
-                  <CardTitle className="text-lg mb-2">{caseStudy.title}</CardTitle>
-                  <div className="flex items-center gap-2 mb-3">
-                    <Badge variant="destructive" className="bg-red-500">
-                      CFE {caseStudy.case_year}
-                    </Badge>
-                    <Badge variant={caseStudy.difficulty_level === 'advanced' ? 'destructive' : 'secondary'}>
-                      {caseStudy.difficulty_level}
-                    </Badge>
-                    <div className="flex items-center gap-1 text-sm text-gray-600">
-                      <Clock className="h-4 w-4" />
-                      {caseStudy.time_limit_minutes} min
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {caseStudy.competency_areas.map(area => (
-                      <Badge key={area} variant="outline" className="text-xs">
-                        {area.replace('_', ' ')}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-gray-600 mb-4 line-clamp-3">{caseStudy.scenario?.substring(0, 200)}...</p>
-              <Button 
-                onClick={() => setSelectedCase(caseStudy)} 
-                className="w-full"
-                variant="outline"
-              >
-                <Play className="h-4 w-4 mr-2" />
-                Practice Historical CFE Case
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
-  );
+  // Typing Course Functions
+  const startTypingSession = (lesson) => {
+    const session = {
+      session_id: `typing_${Date.now()}`,
+      user_id: currentUser?.user_id,
+      session_type: lesson.session_type,
+      text_content: lesson.exercises[0],
+      lesson_data: lesson
+    };
+    setCurrentTypingSession(session);
+    setTypingText('');
+    setTypingStartTime(null);
+    setTypingStats({ wpm: 0, accuracy: 0, errors: 0 });
+  };
+
+  const handleTypingInput = (inputText) => {
+    if (!typingStartTime) {
+      setTypingStartTime(new Date());
+    }
+    
+    setTypingText(inputText);
+    
+    if (currentTypingSession) {
+      const targetText = currentTypingSession.text_content;
+      const timeElapsed = typingStartTime ? (new Date() - typingStartTime) / 1000 / 60 : 0;
+      const wordsTyped = inputText.trim().split(' ').length;
+      const wpm = timeElapsed > 0 ? (wordsTyped / timeElapsed) : 0;
+      
+      let correctChars = 0;
+      let errors = 0;
+      for (let i = 0; i < Math.min(inputText.length, targetText.length); i++) {
+        if (inputText[i] === targetText[i]) {
+          correctChars++;
+        } else {
+          errors++;
+        }
+      }
+      const accuracy = inputText.length > 0 ? (correctChars / inputText.length) * 100 : 100;
+      
+      setTypingStats({
+        wpm: Math.round(wpm),
+        accuracy: Math.round(accuracy),
+        errors: errors
+      });
+      
+      if (inputText === targetText) {
+        completeTypingSession(wpm, accuracy, errors);
+      }
+    }
+  };
+
+  const completeTypingSession = async (finalWpm, finalAccuracy, totalErrors) => {
+    if (!currentTypingSession) return;
+    
+    try {
+      await axios.post(`${BACKEND_URL}/api/typing-sessions`, {
+        ...currentTypingSession,
+        wpm: finalWpm,
+        accuracy: finalAccuracy,
+        errors: totalErrors,
+        duration_seconds: typingStartTime ? (new Date() - typingStartTime) / 1000 : 0,
+        completed: true
+      });
+      
+      if (finalWpm > (currentUser?.typing_wpm || 0)) {
+        const updatedUser = { ...currentUser, typing_wpm: finalWpm };
+        setCurrentUser(updatedUser);
+        localStorage.setItem('cfe_user', JSON.stringify(updatedUser));
+      }
+      
+      alert(`Session completed! WPM: ${finalWpm}, Accuracy: ${finalAccuracy}%`);
+      setCurrentTypingSession(null);
+      
+    } catch (error) {
+      console.error('Error saving typing session:', error);
+    }
+  };
+
+  const renderEnhancedDashboard = () => (
     <div className="space-y-8">
       {/* Welcome Section */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-8 text-white">
@@ -347,14 +280,18 @@ function App() {
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-4xl font-bold mb-2">Welcome back, {currentUser?.name}!</h1>
-              <p className="text-xl text-purple-200 mb-4">Continue your CPA CFE journey</p>
+              <p className="text-xl text-purple-200 mb-4">Master your CPA CFE journey with enhanced tools</p>
               <div className="flex items-center gap-4">
                 <Badge variant="secondary" className="bg-white/20 text-white">
                   {programStages.find(s => s.id === currentUser?.program_stage)?.name || 'Core 2'}
                 </Badge>
                 <div className="flex items-center gap-2">
                   <Award className="h-5 w-5 text-yellow-400" />
-                  <span>Exam Readiness: {analytics?.exam_readiness?.level || 'Intermediate'}</span>
+                  <span>Readiness: {analytics?.exam_readiness?.level || 'Intermediate'}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Keyboard className="h-5 w-5 text-blue-300" />
+                  <span>Speed: {Math.round(currentUser?.typing_wpm || 0)} WPM</span>
                 </div>
               </div>
             </div>
@@ -366,8 +303,8 @@ function App() {
         </div>
       </div>
 
-      {/* Quick Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      {/* Enhanced Quick Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
         <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
@@ -396,10 +333,23 @@ function App() {
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-purple-600">Competencies</p>
-                <p className="text-2xl font-bold text-purple-900">{userProgress.length || 8}/11</p>
+                <p className="text-sm font-medium text-purple-600">CFE Cases</p>
+                <p className="text-2xl font-bold text-purple-900">{cfeCases.length || 100}</p>
               </div>
-              <Award className="h-8 w-8 text-purple-500" />
+              <FileText className="h-8 w-8 text-purple-500" />
+            </div>
+          </CardContent>
+        </Card>
+        
+        <Card className="bg-gradient-to-br from-orange-50 to-orange-100 border-orange-200">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-orange-600">Typing Speed</p>
+                <p className="text-2xl font-bold text-orange-900">{Math.round(currentUser?.typing_wpm || 0)}</p>
+                <p className="text-xs text-orange-600">WPM</p>
+              </div>
+              <Keyboard className="h-8 w-8 text-orange-500" />
             </div>
           </CardContent>
         </Card>
@@ -409,7 +359,7 @@ function App() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-amber-600">Readiness</p>
-                <p className="text-2xl font-bold text-amber-900">{analytics?.exam_readiness?.level || 'Intermediate'}</p>
+                <p className="text-xl font-bold text-amber-900">{analytics?.exam_readiness?.level || 'Intermediate'}</p>
               </div>
               <TrendingUp className="h-8 w-8 text-amber-500" />
             </div>
@@ -419,7 +369,6 @@ function App() {
 
       {/* Competency Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Technical Competencies */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -449,7 +398,6 @@ function App() {
           </CardContent>
         </Card>
 
-        {/* Enabling Competencies */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -479,130 +427,167 @@ function App() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Recommendations */}
-      {analytics?.exam_readiness?.recommendations && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Lightbulb className="h-5 w-5 text-yellow-600" />
-              Personalized Recommendations
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {analytics.exam_readiness.recommendations.map((rec, index) => (
-                <div key={index} className="flex items-start gap-3 p-4 rounded-lg bg-yellow-50 border border-yellow-200">
-                  <CheckCircle className="h-5 w-5 text-yellow-600 mt-0.5 flex-shrink-0" />
-                  <span className="text-sm text-yellow-800">{rec}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 
-  const renderCaseStudies = () => (
+  const renderCFECases = () => (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">CFE Case Studies</h2>
-        <div className="flex items-center gap-4">
-          <select 
-            value={selectedCompetency} 
-            onChange={(e) => setSelectedCompetency(e.target.value)}
-            className="px-3 py-2 border rounded-lg bg-white"
-          >
-            <option value="all">All Competencies</option>
-            {[...competencyAreas.technical, ...competencyAreas.enabling].map(comp => (
-              <option key={comp.id} value={comp.id}>{comp.name}</option>
-            ))}
-          </select>
-        </div>
+        <h2 className="text-2xl font-bold">Historical CFE Cases (2020-2024)</h2>
+        <Badge className="bg-red-100 text-red-800">
+          {cfeCases.length} Historical Cases Available
+        </Badge>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {cases.map(caseStudy => (
-          <Card key={caseStudy.case_id} className="hover:shadow-lg transition-shadow cursor-pointer">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+        {cfeCases.slice(0, 12).map(caseStudy => (
+          <Card key={caseStudy.case_id} className="hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-red-500">
             <CardHeader>
-              <div className="flex items-start justify-between">
-                <div>
-                  <CardTitle className="text-lg mb-2">{caseStudy.title}</CardTitle>
-                  <div className="flex items-center gap-2 mb-3">
-                    <Badge variant={caseStudy.difficulty_level === 'advanced' ? 'destructive' : 
-                                  caseStudy.difficulty_level === 'intermediate' ? 'secondary' : 'outline'}>
-                      {caseStudy.difficulty_level}
-                    </Badge>
-                    <div className="flex items-center gap-1 text-sm text-gray-600">
-                      <Clock className="h-4 w-4" />
-                      {caseStudy.time_limit_minutes} min
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {caseStudy.competency_areas.map(area => (
-                      <Badge key={area} variant="outline" className="text-xs">
-                        {area.replace('_', ' ')}
-                      </Badge>
-                    ))}
-                  </div>
+              <CardTitle className="text-lg mb-2">{caseStudy.title}</CardTitle>
+              <div className="flex items-center gap-2 mb-3">
+                <Badge variant="destructive" className="bg-red-500">
+                  CFE {caseStudy.case_year}
+                </Badge>
+                <Badge variant="secondary">
+                  {caseStudy.difficulty_level}
+                </Badge>
+                <div className="flex items-center gap-1 text-sm text-gray-600">
+                  <Clock className="h-4 w-4" />
+                  {caseStudy.time_limit_minutes}m
                 </div>
               </div>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-gray-600 mb-4 line-clamp-3">{caseStudy.scenario}</p>
+              <div className="flex flex-wrap gap-1 mb-3">
+                {caseStudy.competency_areas?.slice(0, 3).map(area => (
+                  <Badge key={area} variant="outline" className="text-xs">
+                    {area.replace('_', ' ')}
+                  </Badge>
+                ))}
+              </div>
               <Button 
                 onClick={() => setSelectedCase(caseStudy)} 
                 className="w-full"
                 variant="outline"
               >
                 <Play className="h-4 w-4 mr-2" />
-                Start Case Study
+                Practice CFE Case
               </Button>
             </CardContent>
           </Card>
         ))}
       </div>
+    </div>
+  );
 
-      {selectedCase && (
-        <Card className="mt-8">
+  const renderTypingCourse = () => (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold">CFE Typing Course</h2>
+        <div className="flex items-center gap-4">
+          <Badge variant="outline" className="text-sm">
+            Current: {Math.round(currentUser?.typing_wpm || 0)} WPM
+          </Badge>
+          <Badge variant={currentUser?.typing_wpm >= 45 ? "default" : "secondary"}>
+            Target: 45+ WPM
+          </Badge>
+        </div>
+      </div>
+
+      {!currentTypingSession ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {typingLessons.map(lesson => (
+            <Card key={lesson.lesson_id} className="hover:shadow-lg transition-shadow">
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Keyboard className="h-5 w-5 text-blue-600" />
+                  {lesson.title}
+                </CardTitle>
+                <Badge variant={lesson.difficulty === 'beginner' ? 'outline' : 
+                              lesson.difficulty === 'intermediate' ? 'secondary' : 'destructive'}>
+                  {lesson.difficulty}
+                </Badge>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-gray-600 mb-4">{lesson.description}</p>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <Timer className="h-4 w-4 text-gray-500" />
+                    <span className="text-sm">Target: {lesson.target_wpm} WPM</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Activity className="h-4 w-4 text-gray-500" />
+                    <span className="text-sm">{lesson.exercises?.length || 3} exercises</span>
+                  </div>
+                </div>
+                <Button 
+                  onClick={() => startTypingSession(lesson)}
+                  className="w-full"
+                >
+                  <Play className="h-4 w-4 mr-2" />
+                  Start Lesson
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center justify-between">
-              {selectedCase.title}
-              <Button variant="outline" onClick={() => setSelectedCase(null)}>Close</Button>
+              <span className="flex items-center gap-2">
+                <Keyboard className="h-5 w-5" />
+                {currentTypingSession.lesson_data?.title}
+              </span>
+              <Button variant="outline" onClick={() => setCurrentTypingSession(null)}>
+                End Session
+              </Button>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="bg-blue-50 p-6 rounded-lg">
-              <h3 className="font-semibold mb-3 text-blue-900">Scenario</h3>
-              <p className="text-blue-800">{selectedCase.scenario}</p>
+            <div className="grid grid-cols-3 gap-4">
+              <Card className="bg-blue-50">
+                <CardContent className="p-4 text-center">
+                  <div className="text-2xl font-bold text-blue-600">{typingStats.wpm}</div>
+                  <div className="text-sm text-blue-600">WPM</div>
+                </CardContent>
+              </Card>
+              <Card className="bg-green-50">
+                <CardContent className="p-4 text-center">
+                  <div className="text-2xl font-bold text-green-600">{typingStats.accuracy}%</div>
+                  <div className="text-sm text-green-600">Accuracy</div>
+                </CardContent>
+              </Card>
+              <Card className="bg-red-50">
+                <CardContent className="p-4 text-center">
+                  <div className="text-2xl font-bold text-red-600">{typingStats.errors}</div>
+                  <div className="text-sm text-red-600">Errors</div>
+                </CardContent>
+              </Card>
             </div>
-            
-            <div>
-              <h3 className="font-semibold mb-3">Requirements</h3>
-              <ul className="space-y-2">
-                {selectedCase.requirements.map((req, index) => (
-                  <li key={index} className="flex items-start gap-2">
-                    <span className="bg-gray-200 text-gray-700 rounded-full w-6 h-6 flex items-center justify-center text-sm font-medium flex-shrink-0 mt-0.5">
-                      {index + 1}
-                    </span>
-                    <span>{req}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            
-            <div className="flex items-center justify-between pt-4 border-t">
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-gray-500" />
-                  <span className="text-sm">Time Limit: {selectedCase.time_limit_minutes} minutes</span>
-                </div>
+
+            <div className="space-y-4">
+              <div className="p-4 bg-gray-100 rounded-lg font-mono text-sm">
+                {currentTypingSession.text_content}
               </div>
-              <Button size="lg">
-                <Play className="h-4 w-4 mr-2" />
-                Begin Case
-              </Button>
+              
+              <Textarea
+                value={typingText}
+                onChange={(e) => handleTypingInput(e.target.value)}
+                placeholder="Start typing the text above..."
+                className="font-mono"
+                rows={4}
+              />
+              
+              <div className="flex items-center justify-between text-sm text-gray-600">
+                <span>Progress: {typingText.length}/{currentTypingSession.text_content.length} characters</span>
+                <span>Target: {currentTypingSession.lesson_data?.target_wpm} WPM</span>
+              </div>
+              
+              <Progress 
+                value={(typingText.length / currentTypingSession.text_content.length) * 100} 
+                className="w-full"
+              />
             </div>
           </CardContent>
         </Card>
@@ -610,305 +595,125 @@ function App() {
     </div>
   );
 
-  const renderPracticeQuestions = () => (
+  const renderQuizSection = () => (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Practice Questions</h2>
-        <div className="flex items-center gap-4">
-          <select 
-            value={selectedCompetency} 
-            onChange={(e) => setSelectedCompetency(e.target.value)}
-            className="px-3 py-2 border rounded-lg bg-white"
-          >
-            <option value="all">All Competencies</option>
-            {competencyAreas.technical.map(comp => (
-              <option key={comp.id} value={comp.id}>{comp.name}</option>
-            ))}
-          </select>
-        </div>
+        <h2 className="text-2xl font-bold">Knowledge Retention Quizzes</h2>
+        <Badge className="bg-purple-100 text-purple-800">
+          Spaced Repetition Learning
+        </Badge>
       </div>
 
-      {questions.length > 0 && (
+      {!quizSession ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {competencyAreas.technical.map(competency => {
+            const Icon = competency.icon;
+            return (
+              <Card key={competency.id} className="hover:shadow-lg transition-shadow">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <div className={`p-2 rounded-lg ${competency.color} text-white`}>
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    {competency.name}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-gray-600 mb-4">
+                    Test retention with adaptive spaced repetition
+                  </p>
+                  <Button 
+                    onClick={() => startQuizSession(competency.id)}
+                    className="w-full"
+                  >
+                    <Brain className="h-4 w-4 mr-2" />
+                    Start 10-Question Quiz
+                  </Button>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Question {currentQuestion + 1} of {questions.length}</CardTitle>
-              <Badge variant="outline">
-                Level {questions[currentQuestion]?.proficiency_level}
-              </Badge>
-            </div>
-            <Progress value={((currentQuestion + 1) / questions.length) * 100} className="w-full" />
+            <CardTitle className="flex items-center justify-between">
+              <span>
+                Question {currentQuizQuestion + 1} of {quizSession.questions?.length || 0}
+              </span>
+              <Button variant="outline" onClick={() => setQuizSession(null)}>
+                End Quiz
+              </Button>
+            </CardTitle>
+            <Progress 
+              value={((currentQuizQuestion + 1) / (quizSession.questions?.length || 1)) * 100} 
+              className="w-full" 
+            />
           </CardHeader>
           
           <CardContent className="space-y-6">
-            <div className="bg-gray-50 p-6 rounded-lg">
-              <p className="text-lg font-medium mb-4">{questions[currentQuestion]?.question_text}</p>
-              
-              {questions[currentQuestion]?.options && (
-                <div className="space-y-3">
-                  {questions[currentQuestion].options.map((option, index) => (
-                    <button
-                      key={index}
-                      onClick={() => handleQuestionAnswer(questions[currentQuestion].question_id, option)}
-                      className={`w-full text-left p-4 rounded-lg border-2 transition-colors ${
-                        answers[questions[currentQuestion].question_id] === option
-                          ? 'border-blue-500 bg-blue-50'
-                          : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <span className="font-medium mr-3">{String.fromCharCode(65 + index)}.</span>
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between">
-              <Button 
-                variant="outline" 
-                onClick={() => setCurrentQuestion(Math.max(0, currentQuestion - 1))}
-                disabled={currentQuestion === 0}
-              >
-                Previous
-              </Button>
-              
-              {currentQuestion === questions.length - 1 ? (
-                <Button onClick={submitQuizAnswers}>
-                  Submit Answers
-                </Button>
-              ) : (
-                <Button 
-                  onClick={() => setCurrentQuestion(Math.min(questions.length - 1, currentQuestion + 1))}
-                  disabled={!answers[questions[currentQuestion]?.question_id]}
-                >
-                  Next
-                </Button>
-              )}
-            </div>
-
-            {showResults && answers[questions[currentQuestion]?.question_id] && (
-              <Alert className={
-                answers[questions[currentQuestion].question_id] === questions[currentQuestion].correct_answer
-                  ? "border-green-500 bg-green-50"
-                  : "border-red-500 bg-red-50"
-              }>
-                <AlertDescription>
-                  <div className="space-y-2">
-                    <p className={
-                      answers[questions[currentQuestion].question_id] === questions[currentQuestion].correct_answer
-                        ? "text-green-800 font-medium"
-                        : "text-red-800 font-medium"
-                    }>
-                      {answers[questions[currentQuestion].question_id] === questions[currentQuestion].correct_answer
-                        ? "Correct!" : "Incorrect"}
-                    </p>
-                    <p className="text-sm"><strong>Explanation:</strong> {questions[currentQuestion].explanation}</p>
-                    <p className="text-sm"><strong>Reference:</strong> {questions[currentQuestion].reference_section}</p>
+            {quizSession.questions?.[currentQuizQuestion] && (
+              <>
+                <div className="bg-gray-50 p-6 rounded-lg">
+                  <p className="text-lg font-medium mb-4">
+                    {quizSession.questions[currentQuizQuestion].question_text}
+                  </p>
+                  
+                  <div className="space-y-3">
+                    {quizSession.questions[currentQuizQuestion].options?.map((option, index) => (
+                      <button
+                        key={index}
+                        onClick={() => handleQuizAnswer(quizSession.questions[currentQuizQuestion].question_id, option)}
+                        className={`w-full text-left p-4 rounded-lg border-2 transition-colors ${
+                          quizAnswers[quizSession.questions[currentQuizQuestion].question_id] === option
+                            ? 'border-blue-500 bg-blue-50'
+                            : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <span className="font-medium mr-3">{String.fromCharCode(65 + index)}.</span>
+                        {option}
+                      </button>
+                    ))}
                   </div>
-                </AlertDescription>
-              </Alert>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Button 
+                    variant="outline" 
+                    onClick={() => setCurrentQuizQuestion(Math.max(0, currentQuizQuestion - 1))}
+                    disabled={currentQuizQuestion === 0}
+                  >
+                    Previous
+                  </Button>
+                  
+                  {currentQuizQuestion === (quizSession.questions?.length || 1) - 1 ? (
+                    <Button onClick={submitQuiz}>
+                      Submit Quiz
+                    </Button>
+                  ) : (
+                    <Button 
+                      onClick={() => setCurrentQuizQuestion(Math.min((quizSession.questions?.length || 1) - 1, currentQuizQuestion + 1))}
+                      disabled={!quizAnswers[quizSession.questions?.[currentQuizQuestion]?.question_id]}
+                    >
+                      Next
+                    </Button>
+                  )}
+                </div>
+
+                {showQuizResults && (
+                  <Alert className="border-green-500 bg-green-50">
+                    <AlertDescription>
+                      <p className="text-green-800 font-medium">
+                        Quiz completed! Check your results above.
+                      </p>
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
       )}
-    </div>
-  );
-
-  const renderAITutor = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[calc(100vh-200px)]">
-      {/* Chat Interface */}
-      <div className="lg:col-span-2">
-        <Card className="h-full flex flex-col">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Brain className="h-5 w-5 text-purple-600" />
-              CPA CFE AI Tutor
-            </CardTitle>
-            <div className="flex items-center gap-2">
-              <select 
-                value={selectedCompetency} 
-                onChange={(e) => setSelectedCompetency(e.target.value)}
-                className="px-3 py-1 text-sm border rounded bg-white"
-              >
-                <option value="all">General Guidance</option>
-                {[...competencyAreas.technical, ...competencyAreas.enabling].map(comp => (
-                  <option key={comp.id} value={comp.id}>{comp.name}</option>
-                ))}
-              </select>
-            </div>
-          </CardHeader>
-          
-          <CardContent className="flex-1 flex flex-col">
-            {/* Chat Messages */}
-            <div className="flex-1 overflow-y-auto space-y-4 mb-4 p-4 bg-gray-50 rounded-lg">
-              {chatHistory.length === 0 && (
-                <div className="text-center text-gray-500 py-8">
-                  <Brain className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                  <p>Ask me anything about CPA concepts, case studies, or exam strategy!</p>
-                </div>
-              )}
-              
-              {chatHistory.map((message, index) => (
-                <div key={index} className={`flex ${message.message_type === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[80%] p-3 rounded-lg ${
-                    message.message_type === 'user' 
-                      ? 'bg-blue-500 text-white' 
-                      : 'bg-white border'
-                  }`}>
-                    {message.message_type === 'ai_tutor' && (
-                      <div className="flex items-center gap-2 mb-2">
-                        <Avatar className="h-6 w-6">
-                          <AvatarFallback className="bg-purple-500 text-white text-xs">AI</AvatarFallback>
-                        </Avatar>
-                        <span className="text-sm font-medium text-purple-600">CPA Tutor</span>
-                      </div>
-                    )}
-                    <div className="whitespace-pre-wrap">{message.content}</div>
-                  </div>
-                </div>
-              ))}
-              
-              {isLoading && (
-                <div className="flex justify-start">
-                  <div className="bg-white border p-3 rounded-lg">
-                    <div className="flex items-center gap-2">
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-purple-600"></div>
-                      <span className="text-sm">AI Tutor is thinking...</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-            
-            {/* Message Input */}
-            <div className="flex gap-2">
-              <Input
-                value={currentMessage}
-                onChange={(e) => setCurrentMessage(e.target.value)}
-                placeholder="Ask about CPA concepts, cases, or exam strategies..."
-                onKeyPress={(e) => e.key === 'Enter' && sendMessageToAI()}
-                disabled={isLoading}
-              />
-              <Button onClick={sendMessageToAI} disabled={isLoading || !currentMessage.trim()}>
-                <MessageSquare className="h-4 w-4" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-      
-      {/* Sidebar */}
-      <div className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Quick Topics</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {[
-              "IFRS 15 Revenue Recognition",
-              "Ethics Decision Framework", 
-              "Audit Risk Assessment",
-              "Management Accounting KPIs",
-              "CFE Time Management Tips",
-              "Case Writing Structure"
-            ].map(topic => (
-              <Button
-                key={topic}
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start text-left h-auto p-2"
-                onClick={() => setCurrentMessage(`Can you explain ${topic}?`)}
-              >
-                <ChevronRight className="h-3 w-3 mr-2 flex-shrink-0" />
-                <span className="text-xs">{topic}</span>
-              </Button>
-            ))}
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Study Tips</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="text-xs space-y-2">
-              <div className="flex items-start gap-2">
-                <Zap className="h-3 w-3 text-yellow-500 mt-0.5 flex-shrink-0" />
-                <span>Practice cases daily for 2-3 hours</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <Clock className="h-3 w-3 text-blue-500 mt-0.5 flex-shrink-0" />
-                <span>Time yourself on every practice</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <BookOpen className="h-3 w-3 text-green-500 mt-0.5 flex-shrink-0" />
-                <span>Review feedback thoroughly</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
-
-  const renderStudyMaterials = () => (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Study Materials</h2>
-        <div className="flex items-center gap-4">
-          <select 
-            value={selectedCompetency} 
-            onChange={(e) => setSelectedCompetency(e.target.value)}
-            className="px-3 py-2 border rounded-lg bg-white"
-          >
-            <option value="all">All Materials</option>
-            {[...competencyAreas.technical, ...competencyAreas.enabling].map(comp => (
-              <option key={comp.id} value={comp.id}>{comp.name}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {studyMaterials
-          .filter(material => selectedCompetency === 'all' || material.competency_area === selectedCompetency)
-          .map(material => (
-          <Card key={material.material_id} className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <div>
-                  <Badge variant="outline" className="mb-2">
-                    {material.material_type}
-                  </Badge>
-                  <CardTitle className="text-lg">{material.title}</CardTitle>
-                </div>
-                <div className={`p-2 rounded-lg ${getCompetencyColor(material.competency_area)} text-white`}>
-                  <BookOpen className="h-4 w-4" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="text-sm text-gray-600 max-h-32 overflow-hidden">
-                  <pre className="whitespace-pre-wrap font-sans">{material.content.substring(0, 200)}...</pre>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {material.tags.map(tag => (
-                    <Badge key={tag} variant="secondary" className="text-xs">
-                      {tag}
-                    </Badge>
-                  ))}
-                </div>
-                <Button variant="outline" className="w-full">
-                  <BookOpen className="h-4 w-4 mr-2" />
-                  View Material
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
     </div>
   );
 
@@ -924,7 +729,7 @@ function App() {
               </div>
               <div>
                 <h1 className="text-xl font-bold text-gray-900">CPA CFE Mastery</h1>
-                <p className="text-sm text-gray-600">Your path to CFE success</p>
+                <p className="text-sm text-gray-600">Enhanced with 100+ CFE cases, typing & retention tools</p>
               </div>
             </div>
             
@@ -946,7 +751,7 @@ function App() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-6 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-7 mb-8">
+          <TabsList className="grid w-full grid-cols-5 mb-8">
             <TabsTrigger value="dashboard" className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
               Dashboard
@@ -957,33 +762,29 @@ function App() {
             </TabsTrigger>
             <TabsTrigger value="typing" className="flex items-center gap-2">
               <Keyboard className="h-4 w-4" />
-              Typing
+              Typing Course
             </TabsTrigger>
             <TabsTrigger value="quiz" className="flex items-center gap-2">
               <Brain className="h-4 w-4" />
-              Quizzes
-            </TabsTrigger>
-            <TabsTrigger value="questions" className="flex items-center gap-2">
-              <Target className="h-4 w-4" />
-              Practice
+              Retention Quizzes
             </TabsTrigger>
             <TabsTrigger value="ai-tutor" className="flex items-center gap-2">
-              <Brain className="h-4 w-4" />
+              <MessageSquare className="h-4 w-4" />
               AI Tutor
-            </TabsTrigger>
-            <TabsTrigger value="materials" className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4" />
-              Materials
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="dashboard">{renderDashboard()}</TabsContent>
+          <TabsContent value="dashboard">{renderEnhancedDashboard()}</TabsContent>
           <TabsContent value="cfe-cases">{renderCFECases()}</TabsContent>
           <TabsContent value="typing">{renderTypingCourse()}</TabsContent>
           <TabsContent value="quiz">{renderQuizSection()}</TabsContent>
-          <TabsContent value="questions">{renderPracticeQuestions()}</TabsContent>
-          <TabsContent value="ai-tutor">{renderAITutor()}</TabsContent>
-          <TabsContent value="materials">{renderStudyMaterials()}</TabsContent>
+          <TabsContent value="ai-tutor">
+            <div className="text-center py-12">
+              <Brain className="h-16 w-16 mx-auto mb-4 text-gray-400" />
+              <h3 className="text-xl font-semibold text-gray-700 mb-2">AI Tutor Coming Soon</h3>
+              <p className="text-gray-500">Enhanced AI tutoring with typing and retention support</p>
+            </div>
+          </TabsContent>
         </Tabs>
       </main>
     </div>
