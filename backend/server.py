@@ -495,10 +495,29 @@ async def update_progress(user_id: str, progress: CompetencyProgress):
     )
     return {"status": "success", "message": "Progress updated"}
 
-# Case Studies
+# Historical CFE Cases
+@app.get("/api/cfe-cases")
+async def get_cfe_cases(year: Optional[int] = None, competency_area: Optional[str] = None):
+    filter_query = {"case_type": "historical_cfe"}
+    if year:
+        filter_query["case_year"] = year
+    if competency_area:
+        filter_query["competency_areas"] = {"$in": [competency_area]}
+    
+    cases = await cfe_historical_cases_collection.find(filter_query, {"_id": 0}).to_list(length=None)
+    return cases
+
+@app.get("/api/cfe-cases/{case_id}")
+async def get_cfe_case(case_id: str):
+    case = await cfe_historical_cases_collection.find_one({"case_id": case_id}, {"_id": 0})
+    if not case:
+        raise HTTPException(status_code=404, detail="CFE case not found")
+    return case
+
+# Practice Cases (existing)
 @app.get("/api/cases")
 async def get_cases(competency_area: Optional[str] = None, difficulty: Optional[str] = None):
-    filter_query = {}
+    filter_query = {"case_type": "practice"}
     if competency_area:
         filter_query["competency_areas"] = {"$in": [competency_area]}
     if difficulty:
@@ -514,17 +533,166 @@ async def get_case(case_id: str):
         raise HTTPException(status_code=404, detail="Case not found")
     return case
 
-# Practice Questions
-@app.get("/api/questions")
-async def get_questions(competency_area: Optional[str] = None, proficiency_level: Optional[str] = None):
-    filter_query = {}
+# Enhanced Quiz System
+@app.get("/api/quiz-questions")
+async def get_quiz_questions(competency_area: Optional[str] = None, difficulty: Optional[str] = None, limit: int = 10):
+    filter_query = {"question_type": {"$in": ["retention", "comprehension", "application"]}}
     if competency_area:
         filter_query["competency_area"] = competency_area
-    if proficiency_level:
-        filter_query["proficiency_level"] = proficiency_level
+    if difficulty:
+        filter_query["difficulty"] = difficulty
     
-    questions = await questions_collection.find(filter_query, {"_id": 0}).to_list(length=None)
+    # Randomize questions for better retention testing
+    pipeline = [
+        {"$match": filter_query},
+        {"$sample": {"size": limit}}
+    ]
+    
+    questions = await questions_collection.aggregate(pipeline).to_list(length=None)
+    
+    # Remove _id field from results
+    for question in questions:
+        question.pop("_id", None)
+    
     return questions
+
+@app.post("/api/quiz-sessions")
+async def create_quiz_session(session: QuizSession):
+    session_dict = session.dict()
+    await quiz_sessions_collection.insert_one(session_dict)
+    return {"status": "success", "session_id": session.session_id}
+
+@app.put("/api/quiz-sessions/{session_id}")
+async def update_quiz_session(session_id: str, updates: dict):
+    # Calculate retention score based on spaced repetition principles
+    if "questions_correct" in updates and "questions_attempted" in updates:
+        retention_score = calculate_retention_score(updates["questions_correct"], updates["questions_attempted"])
+        updates["retention_score"] = retention_score
+    
+    await quiz_sessions_collection.update_one(
+        {"session_id": session_id},
+        {"$set": {**updates, "last_updated": datetime.utcnow()}}
+    )
+    return {"status": "success"}
+
+@app.get("/api/users/{user_id}/quiz-analytics")
+async def get_quiz_analytics(user_id: str):
+    # Get quiz performance analytics
+    pipeline = [
+        {"$match": {"user_id": user_id}},
+        {"$group": {
+            "_id": "$competency_area",
+            "total_sessions": {"$sum": 1},
+            "avg_score": {"$avg": "$score_percentage"},
+            "avg_retention": {"$avg": "$retention_score"},
+            "total_questions": {"$sum": "$questions_attempted"},
+            "total_correct": {"$sum": "$questions_correct"}
+        }}
+    ]
+    
+    analytics = await quiz_sessions_collection.aggregate(pipeline).to_list(length=None)
+    return analytics
+
+# Typing Course System
+@app.get("/api/typing-course")
+async def get_typing_lessons(difficulty: Optional[str] = None, session_type: Optional[str] = None):
+    """Get typing course lessons and practice texts"""
+    lessons = [
+        {
+            "lesson_id": "typing_101",
+            "title": "CFE Typing Fundamentals",
+            "difficulty": "beginner",
+            "session_type": "speed_test",
+            "description": "Build basic typing speed with CPA terminology",
+            "target_wpm": 35,
+            "exercises": [
+                "The quick brown fox jumps over the lazy dog",
+                "Accounting standards require professional judgment and careful analysis of complex transactions",
+                "Financial reporting involves the preparation of accurate and complete financial statements"
+            ]
+        },
+        {
+            "lesson_id": "case_writing_201", 
+            "title": "Case Writing Speed Development",
+            "difficulty": "intermediate",
+            "session_type": "case_practice",
+            "description": "Practice typing common CFE case analysis phrases",
+            "target_wpm": 45,
+            "exercises": [
+                "Based on my analysis of the financial statements and supporting documentation provided",
+                "The company should consider implementing additional internal controls to mitigate identified risks",
+                "This represents a significant audit risk that requires further investigation and testing procedures"
+            ]
+        },
+        {
+            "lesson_id": "advanced_301",
+            "title": "Advanced Case Analysis Typing",
+            "difficulty": "advanced", 
+            "session_type": "case_practice",
+            "description": "Master complex technical writing at CFE speed",
+            "target_wpm": 55,
+            "exercises": [
+                "The revenue recognition analysis under IFRS 15 requires careful identification of performance obligations and appropriate allocation of transaction price based on standalone selling prices",
+                "Internal control deficiencies in the procurement cycle represent material weaknesses that could result in significant misstatements in accounts payable and related expense accounts",
+                "Impairment testing of goodwill involves comparing the carrying amount of the cash-generating unit to its recoverable amount, which is the higher of fair value less costs of disposal and value in use"
+            ]
+        }
+    ]
+    
+    filtered_lessons = lessons
+    if difficulty:
+        filtered_lessons = [l for l in filtered_lessons if l["difficulty"] == difficulty]
+    if session_type:
+        filtered_lessons = [l for l in filtered_lessons if l["session_type"] == session_type]
+    
+    return filtered_lessons
+
+@app.post("/api/typing-sessions")
+async def create_typing_session(session: TypingSession):
+    session_dict = session.dict()
+    await typing_sessions_collection.insert_one(session_dict)
+    return {"status": "success", "session_id": session.session_id}
+
+@app.put("/api/typing-sessions/{session_id}")
+async def update_typing_session(session_id: str, updates: dict):
+    await typing_sessions_collection.update_one(
+        {"session_id": session_id},
+        {"$set": {**updates, "last_updated": datetime.utcnow()}}
+    )
+    
+    # Update user's typing WPM if this is their best score
+    if "wpm" in updates and "user_id" in updates:
+        user = await users_collection.find_one({"user_id": updates["user_id"]})
+        if user and updates["wpm"] > user.get("typing_wpm", 0):
+            await users_collection.update_one(
+                {"user_id": updates["user_id"]},
+                {"$set": {"typing_wpm": updates["wpm"]}}
+            )
+    
+    return {"status": "success"}
+
+@app.get("/api/users/{user_id}/typing-analytics")
+async def get_typing_analytics(user_id: str):
+    # Get typing performance over time
+    sessions = await typing_sessions_collection.find(
+        {"user_id": user_id}, 
+        {"_id": 0}
+    ).sort("created_at", -1).limit(20).to_list(length=None)
+    
+    if not sessions:
+        return {"sessions": [], "avg_wpm": 0, "best_wpm": 0, "accuracy": 0}
+    
+    avg_wpm = sum(s.get("wpm", 0) for s in sessions) / len(sessions)
+    best_wpm = max(s.get("wpm", 0) for s in sessions)
+    avg_accuracy = sum(s.get("accuracy", 0) for s in sessions) / len(sessions)
+    
+    return {
+        "sessions": sessions,
+        "avg_wpm": round(avg_wpm, 1),
+        "best_wpm": round(best_wpm, 1),
+        "avg_accuracy": round(avg_accuracy, 1),
+        "total_sessions": len(sessions)
+    }
 
 # Study Materials
 @app.get("/api/materials")
