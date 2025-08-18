@@ -164,23 +164,152 @@ class StudyMaterial(BaseModel):
 async def initialize_comprehensive_data():
     """Initialize comprehensive data including 100+ case studies and 1000+ quiz questions per competency"""
     
-    # Competency areas based on CPA Canada
-    competency_areas = {
-        "technical": [
-            "financial_reporting",
-            "strategy_governance", 
-            "management_accounting",
-            "audit_assurance",
-            "finance",
-            "taxation"
-        ],
-        "enabling": [
-            "ethics",
-            "leadership",
-            "communication",
-            "collaboration",
-            "problem_solving"
-        ]
+    print("🚀 Starting comprehensive data initialization...")
+    data_generator = CFEDataGenerator()
+    
+    # Generate 100+ comprehensive case studies
+    print("📚 Generating 100+ case studies...")
+    case_studies = data_generator.generate_case_studies(count=120)
+    
+    # Insert case studies into appropriate collections
+    historical_cases = [case for case in case_studies if case.get("case_type") == "historical_cfe"]
+    practice_cases = [case for case in case_studies if case.get("case_type") == "practice"]
+    
+    # Insert historical CFE cases
+    for case_data in historical_cases:
+        existing_case = await cfe_historical_cases_collection.find_one({"title": case_data["title"]})
+        if not existing_case:
+            await cfe_historical_cases_collection.insert_one(case_data)
+    
+    # Insert practice cases
+    for case_data in practice_cases:
+        existing_case = await cases_collection.find_one({"title": case_data["title"]})
+        if not existing_case:
+            await cases_collection.insert_one(case_data)
+    
+    print(f"✅ Inserted {len(historical_cases)} historical CFE cases and {len(practice_cases)} practice cases")
+    
+    # Generate comprehensive quiz questions for all competency areas
+    print("🧠 Generating 1000+ quiz questions per competency area...")
+    all_quiz_questions = data_generator.generate_all_quiz_questions()
+    
+    total_questions = 0
+    for competency_area, questions in all_quiz_questions.items():
+        for question_data in questions:
+            existing_question = await questions_collection.find_one({"question_text": question_data["question_text"]})
+            if not existing_question:
+                await questions_collection.insert_one(question_data)
+                total_questions += 1
+    
+    print(f"✅ Inserted {total_questions} quiz questions across all competency areas")
+    
+    # Add some basic study materials for typing course
+    typing_materials = [
+        {
+            "material_id": str(uuid.uuid4()),
+            "competency_area": "communication",
+            "material_type": "notes", 
+            "title": "CFE Case Writing Fundamentals",
+            "content": """
+# CFE Case Writing Success Guide
+
+## Typing Speed Requirements
+- **Minimum Target**: 35 WPM with 95% accuracy
+- **Recommended**: 45+ WPM for comfortable completion
+- **Elite Level**: 55+ WPM for detailed analysis
+
+## Case Writing Structure
+### 1. Issue Identification (5-10 minutes)
+- Read requirements carefully
+- Identify key competency areas
+- Note time allocation per requirement
+
+### 2. Analysis Framework (15-20 minutes)
+- Use structured approach (IFRIC for FR, 8-step for Audit)
+- Create brief outline before writing
+- Prioritize high-value requirements
+
+### 3. Efficient Writing Techniques
+- Use bullet points for complex analysis
+- Employ standard phrases for common conclusions
+- Practice transitional sentences between topics
+
+## Time Management Tips
+- **Planning**: 10-15% of total time
+- **Writing**: 70-75% of total time  
+- **Review**: 10-15% of total time
+
+## Common Time Wasters to Avoid
+- Excessive re-reading of case facts
+- Over-analyzing low-value requirements
+- Perfectionist editing during writing phase
+- Inconsistent formatting and structure
+            """,
+            "tags": ["typing", "case_writing", "time_management", "cfe_prep"],
+            "created_at": datetime.utcnow()
+        },
+        {
+            "material_id": str(uuid.uuid4()),
+            "competency_area": "financial_reporting",
+            "material_type": "notes",
+            "title": "IFRS 15 Revenue Recognition - Complete Guide",
+            "content": """
+# IFRS 15 Revenue Recognition - Comprehensive Guide
+
+## Overview
+IFRS 15 provides a single, comprehensive revenue recognition model for all contracts with customers.
+
+## 5-Step Model:
+1. **Identify the contract** - Legally enforceable agreement with commercial substance
+2. **Identify performance obligations** - Distinct goods or services promised to customer
+3. **Determine transaction price** - Amount entity expects to receive in exchange
+4. **Allocate transaction price** - To each performance obligation based on standalone selling prices
+5. **Recognize revenue** - When (or as) entity satisfies performance obligations
+
+## Key Concepts:
+- **Control Transfer**: Revenue recognized when customer obtains control of good/service
+- **Over Time vs Point in Time**: Based on control transfer pattern and criteria
+- **Variable Consideration**: Include only if highly probable no significant reversal
+- **Contract Modifications**: Treated as separate contract or modification of existing contract
+- **Contract Costs**: Capitalize incremental costs of obtaining contract if recoverable
+
+## Common Applications:
+- Software licensing with multiple deliverables
+- Construction contracts with progress billing
+- Service contracts with variable consideration
+- Franchise agreements with ongoing obligations
+- Sale of goods with right of return
+
+## Disclosure Requirements:
+- Revenue by major product/service line
+- Contract balances and changes
+- Performance obligations and timing
+- Significant judgments and estimates
+            """,
+            "tags": ["ifrs15", "revenue", "financial_reporting", "comprehensive"],
+            "created_at": datetime.utcnow()
+        }
+    ]
+    
+    # Insert study materials
+    for material_data in typing_materials:
+        existing_material = await study_materials_collection.find_one({"title": material_data["title"]})
+        if not existing_material:
+            await study_materials_collection.insert_one(material_data)
+    
+    print(f"✅ Inserted {len(typing_materials)} study materials")
+    print("🎉 Comprehensive data initialization completed successfully!")
+    print(f"📊 Summary:")
+    print(f"   - Historical CFE Cases: {len(historical_cases)}")
+    print(f"   - Practice Cases: {len(practice_cases)}")
+    print(f"   - Quiz Questions: {total_questions}")
+    print(f"   - Study Materials: {len(typing_materials)}")
+    
+    return {
+        "historical_cases": len(historical_cases),
+        "practice_cases": len(practice_cases), 
+        "quiz_questions": total_questions,
+        "study_materials": len(typing_materials)
     }
     
     # Sample case studies
