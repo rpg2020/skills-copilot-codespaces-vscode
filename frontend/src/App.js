@@ -87,7 +87,7 @@ function App() {
         user_id: 'demo-user-123',
         name: 'Alex Chen',
         email: 'alex.chen@example.com',
-        program_stage: 'core2'
+        typing_wpm: 38.5
       };
       try {
         await axios.post(`${BACKEND_URL}/api/users`, demoUser);
