@@ -866,25 +866,42 @@ def calculate_retention_score(questions_correct, questions_attempted):
     
     return round(retention_score, 2)
 
+def calculate_retention_score(correct: int, attempted: int) -> float:
+    """Calculate retention score using spaced repetition principles"""
+    if attempted == 0:
+        return 0.0
+    
+    base_score = (correct / attempted) * 100
+    
+    # Apply retention bonus for consistent performance
+    if base_score >= 90:
+        retention_bonus = 10
+    elif base_score >= 80:
+        retention_bonus = 5
+    else:
+        retention_bonus = 0
+    
+    return min(100.0, base_score + retention_bonus)
+
 def calculate_exam_readiness(progress_data):
-    """Calculate overall exam readiness based on competency progress"""
+    """Enhanced exam readiness calculation including typing and quiz performance"""
     if not progress_data:
-        return {"level": "Beginning", "percentage": 0, "recommendations": ["Start with Core 1 fundamentals"]}
+        return {"level": "Beginning", "percentage": 0, "recommendations": ["Start with Core 1 fundamentals", "Complete typing course"]}
     
     avg_progress = sum(p["progress_percentage"] for p in progress_data) / len(progress_data)
     
     if avg_progress >= 85:
         level = "CFE Ready"
-        recommendations = ["Take mock CFE exams", "Focus on time management", "Review weak areas"]
+        recommendations = ["Take historical CFE cases", "Focus on typing speed (45+ WPM)", "Master time management", "Complete retention quizzes"]
     elif avg_progress >= 70:
         level = "Advanced"
-        recommendations = ["Complete Capstone modules", "Practice integrated cases", "Join study groups"]
+        recommendations = ["Practice historical CFE cases", "Improve case writing speed", "Complete Capstone modules", "Focus on weak competencies"]
     elif avg_progress >= 50:
         level = "Intermediate"
-        recommendations = ["Focus on elective areas", "Strengthen core competencies", "Practice case writing"]
+        recommendations = ["Strengthen core competencies", "Practice typing course daily", "Complete retention quizzes", "Use AI tutor regularly"]
     else:
         level = "Beginning"
-        recommendations = ["Complete Core 1 & 2", "Build fundamental knowledge", "Use AI tutor regularly"]
+        recommendations = ["Complete Core 1 & 2", "Master typing fundamentals", "Build knowledge with quizzes", "Use study materials extensively"]
     
     return {
         "level": level,
