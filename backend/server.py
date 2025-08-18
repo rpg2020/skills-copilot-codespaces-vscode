@@ -41,6 +41,9 @@ chat_history_collection = db.chat_history
 cases_collection = db.cases
 questions_collection = db.questions
 study_materials_collection = db.study_materials
+typing_sessions_collection = db.typing_sessions
+quiz_sessions_collection = db.quiz_sessions
+cfe_historical_cases_collection = db.cfe_historical_cases
 
 # Pydantic models
 class User(BaseModel):
