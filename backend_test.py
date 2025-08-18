@@ -231,10 +231,184 @@ class CPABackendTester:
         else:
             return self.log_test("Chat History", False, f"- Status: {status}, Response: {data}")
 
+    def test_cfe_historical_cases(self) -> bool:
+        """Test Historical CFE Cases API - NEW ENHANCED FEATURE"""
+        success, data, status = self.make_request('GET', '/api/cfe-cases')
+        
+        if success and status == 200:
+            if isinstance(data, list) and len(data) >= 50:  # Should have 100+ cases
+                case = data[0]
+                required_fields = ['case_id', 'title', 'competency_areas', 'case_year', 'case_type']
+                if all(field in case for field in required_fields):
+                    # Verify it's historical CFE case
+                    if case.get('case_type') == 'historical_cfe' and case.get('case_year'):
+                        return self.log_test("CFE Historical Cases", True, f"- Found {len(data)} historical CFE cases")
+                    else:
+                        return self.log_test("CFE Historical Cases", False, f"- Invalid case type or missing year: {case}")
+                else:
+                    return self.log_test("CFE Historical Cases", False, f"- Missing required fields: {case}")
+            else:
+                return self.log_test("CFE Historical Cases", False, f"- Expected 50+ cases, got {len(data) if isinstance(data, list) else 0}")
+        else:
+            return self.log_test("CFE Historical Cases", False, f"- Status: {status}, Response: {data}")
+
+    def test_typing_course_api(self) -> bool:
+        """Test Typing Course API - NEW ENHANCED FEATURE"""
+        success, data, status = self.make_request('GET', '/api/typing-course')
+        
+        if success and status == 200:
+            if isinstance(data, list) and len(data) >= 3:  # Should have multiple lessons
+                lesson = data[0]
+                required_fields = ['lesson_id', 'title', 'difficulty', 'target_wpm', 'exercises']
+                if all(field in lesson for field in required_fields):
+                    # Verify lesson structure
+                    if isinstance(lesson.get('exercises'), list) and len(lesson['exercises']) > 0:
+                        return self.log_test("Typing Course API", True, f"- Found {len(data)} typing lessons")
+                    else:
+                        return self.log_test("Typing Course API", False, f"- Missing exercises in lesson: {lesson}")
+                else:
+                    return self.log_test("Typing Course API", False, f"- Missing required fields: {lesson}")
+            else:
+                return self.log_test("Typing Course API", False, f"- Expected 3+ lessons, got {len(data) if isinstance(data, list) else 0}")
+        else:
+            return self.log_test("Typing Course API", False, f"- Status: {status}, Response: {data}")
+
+    def test_quiz_questions_api(self) -> bool:
+        """Test Quiz Questions API with different competency areas - NEW ENHANCED FEATURE"""
+        competency_areas = ['financial_reporting', 'audit_assurance', 'management_accounting']
+        tests_passed = 0
+        total_tests = len(competency_areas)
+        
+        for competency in competency_areas:
+            success, data, status = self.make_request('GET', '/api/quiz-questions', 
+                                                    params={'competency_area': competency, 'limit': 10})
+            
+            if success and status == 200:
+                if isinstance(data, list) and len(data) == 10:  # Should return exactly 10 questions
+                    question = data[0]
+                    required_fields = ['question_id', 'question_text', 'options', 'correct_answer', 'explanation']
+                    if all(field in question for field in required_fields):
+                        if question.get('competency_area') == competency:
+                            tests_passed += 1
+                            print(f"  ✅ Quiz questions for {competency} - Found {len(data)} questions")
+                        else:
+                            print(f"  ❌ Quiz questions for {competency} - Wrong competency area")
+                    else:
+                        print(f"  ❌ Quiz questions for {competency} - Missing required fields")
+                else:
+                    print(f"  ❌ Quiz questions for {competency} - Expected 10 questions, got {len(data) if isinstance(data, list) else 0}")
+            else:
+                print(f"  ❌ Quiz questions for {competency} - Status: {status}")
+        
+        return self.log_test("Quiz Questions API", tests_passed == total_tests, f"- {tests_passed}/{total_tests} competency areas working")
+
+    def test_typing_sessions_api(self) -> bool:
+        """Test Typing Sessions API - NEW ENHANCED FEATURE"""
+        # Create a typing session
+        session_data = {
+            "session_id": f"typing_test_{int(time.time())}",
+            "user_id": self.test_user_id,
+            "session_type": "speed_test",
+            "text_content": "The quick brown fox jumps over the lazy dog",
+            "wpm": 42.5,
+            "accuracy": 95.0,
+            "duration_seconds": 60,
+            "errors": 2,
+            "completed": True
+        }
+        
+        success, data, status = self.make_request('POST', '/api/typing-sessions', session_data)
+        
+        if success and status == 200:
+            if data.get('status') == 'success' and 'session_id' in data:
+                return self.log_test("Typing Sessions API", True, f"- Created session: {data.get('session_id')}")
+            else:
+                return self.log_test("Typing Sessions API", False, f"- Invalid response: {data}")
+        else:
+            return self.log_test("Typing Sessions API", False, f"- Status: {status}, Response: {data}")
+
+    def test_quiz_sessions_api(self) -> bool:
+        """Test Quiz Sessions API - NEW ENHANCED FEATURE"""
+        # Create a quiz session
+        session_data = {
+            "session_id": f"quiz_test_{int(time.time())}",
+            "user_id": self.test_user_id,
+            "competency_area": "financial_reporting",
+            "questions_attempted": 10,
+            "questions_correct": 8,
+            "score_percentage": 80.0,
+            "completed": True
+        }
+        
+        success, data, status = self.make_request('POST', '/api/quiz-sessions', session_data)
+        
+        if success and status == 200:
+            if data.get('status') == 'success' and 'session_id' in data:
+                return self.log_test("Quiz Sessions API", True, f"- Created session: {data.get('session_id')}")
+            else:
+                return self.log_test("Quiz Sessions API", False, f"- Invalid response: {data}")
+        else:
+            return self.log_test("Quiz Sessions API", False, f"- Status: {status}, Response: {data}")
+
+    def test_enhanced_analytics(self) -> bool:
+        """Test Enhanced Analytics with typing & quiz data - NEW ENHANCED FEATURE"""
+        success, data, status = self.make_request('GET', f'/api/users/{self.test_user_id}/analytics')
+        
+        if success and status == 200:
+            # Check for enhanced analytics fields
+            required_fields = ['progress_summary', 'total_sessions', 'average_score', 'exam_readiness']
+            if all(field in data for field in required_fields):
+                readiness = data.get('exam_readiness', {})
+                # Verify exam readiness has enhanced structure
+                if 'level' in readiness and 'percentage' in readiness and 'recommendations' in readiness:
+                    return self.log_test("Enhanced Analytics", True, 
+                        f"- Readiness: {readiness.get('level')} ({readiness.get('percentage')}%), Recommendations: {len(readiness.get('recommendations', []))}")
+                else:
+                    return self.log_test("Enhanced Analytics", False, f"- Missing enhanced readiness fields: {readiness}")
+            else:
+                return self.log_test("Enhanced Analytics", False, f"- Missing required fields: {data}")
+        else:
+            return self.log_test("Enhanced Analytics", False, f"- Status: {status}, Response: {data}")
+
+    def test_typing_analytics(self) -> bool:
+        """Test Typing Analytics API - NEW ENHANCED FEATURE"""
+        success, data, status = self.make_request('GET', f'/api/users/{self.test_user_id}/typing-analytics')
+        
+        if success and status == 200:
+            required_fields = ['sessions', 'avg_wpm', 'best_wpm', 'avg_accuracy', 'total_sessions']
+            if all(field in data for field in required_fields):
+                return self.log_test("Typing Analytics", True, 
+                    f"- Avg WPM: {data.get('avg_wpm')}, Best: {data.get('best_wpm')}, Sessions: {data.get('total_sessions')}")
+            else:
+                return self.log_test("Typing Analytics", False, f"- Missing required fields: {data}")
+        else:
+            return self.log_test("Typing Analytics", False, f"- Status: {status}, Response: {data}")
+
+    def test_quiz_analytics(self) -> bool:
+        """Test Quiz Analytics API - NEW ENHANCED FEATURE"""
+        success, data, status = self.make_request('GET', f'/api/users/{self.test_user_id}/quiz-analytics')
+        
+        if success and status == 200:
+            if isinstance(data, list):
+                return self.log_test("Quiz Analytics", True, f"- Found analytics for {len(data)} competency areas")
+            else:
+                return self.log_test("Quiz Analytics", False, f"- Invalid analytics format: {data}")
+        else:
+            return self.log_test("Quiz Analytics", False, f"- Status: {status}, Response: {data}")
+
     def test_filtered_endpoints(self) -> bool:
         """Test endpoints with filtering parameters"""
         tests_passed = 0
         total_tests = 0
+        
+        # Test CFE cases with year filter
+        total_tests += 1
+        success, data, status = self.make_request('GET', '/api/cfe-cases', params={'year': 2024})
+        if success and status == 200:
+            tests_passed += 1
+            print(f"  ✅ CFE cases with year filter - Found {len(data) if isinstance(data, list) else 0} cases")
+        else:
+            print(f"  ❌ CFE cases with year filter - Status: {status}")
         
         # Test cases with competency filter
         total_tests += 1
@@ -245,14 +419,14 @@ class CPABackendTester:
         else:
             print(f"  ❌ Cases with competency filter - Status: {status}")
         
-        # Test questions with proficiency filter
+        # Test typing course with difficulty filter
         total_tests += 1
-        success, data, status = self.make_request('GET', '/api/questions', params={'proficiency_level': 'B'})
+        success, data, status = self.make_request('GET', '/api/typing-course', params={'difficulty': 'beginner'})
         if success and status == 200:
             tests_passed += 1
-            print(f"  ✅ Questions with proficiency filter - Found {len(data) if isinstance(data, list) else 0} questions")
+            print(f"  ✅ Typing course with difficulty filter - Found {len(data) if isinstance(data, list) else 0} lessons")
         else:
-            print(f"  ❌ Questions with proficiency filter - Status: {status}")
+            print(f"  ❌ Typing course with difficulty filter - Status: {status}")
         
         # Test materials with type filter
         total_tests += 1
