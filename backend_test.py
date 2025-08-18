@@ -441,7 +441,7 @@ class CPABackendTester:
 
     def run_all_tests(self) -> int:
         """Run all backend tests"""
-        print("🚀 Starting CPA CFE Backend API Tests")
+        print("🚀 Starting CPA CFE Enhanced Backend API Tests")
         print(f"📍 Testing against: {self.base_url}")
         print("=" * 60)
         
@@ -455,9 +455,19 @@ class CPABackendTester:
         self.test_questions_endpoint()
         self.test_materials_endpoint()
         
+        # NEW ENHANCED FEATURES TESTING
+        print("\n🆕 Testing Enhanced Features:")
+        self.test_cfe_historical_cases()
+        self.test_typing_course_api()
+        self.test_quiz_questions_api()
+        self.test_typing_sessions_api()
+        self.test_quiz_sessions_api()
+        self.test_enhanced_analytics()
+        self.test_typing_analytics()
+        self.test_quiz_analytics()
+        
         # User-specific functionality
         self.test_progress_tracking()
-        self.test_analytics_endpoint()
         
         # AI Integration - Most critical test
         self.test_ai_tutor_integration()
@@ -468,13 +478,13 @@ class CPABackendTester:
         
         # Print final results
         print("\n" + "=" * 60)
-        print(f"📊 BACKEND TEST RESULTS")
+        print(f"📊 ENHANCED BACKEND TEST RESULTS")
         print(f"✅ Tests Passed: {self.tests_passed}")
         print(f"❌ Tests Failed: {self.tests_run - self.tests_passed}")
         print(f"📈 Success Rate: {(self.tests_passed/self.tests_run)*100:.1f}%")
         
         if self.tests_passed == self.tests_run:
-            print("🎉 ALL BACKEND TESTS PASSED! Ready for frontend testing.")
+            print("🎉 ALL ENHANCED BACKEND TESTS PASSED! Ready for frontend testing.")
             return 0
         elif self.tests_passed / self.tests_run >= 0.8:
             print("⚠️  Most tests passed. Minor issues detected - proceeding with frontend testing.")
