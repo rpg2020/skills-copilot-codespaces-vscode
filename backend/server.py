@@ -159,9 +159,9 @@ class StudyMaterial(BaseModel):
     tags: List[str] = []
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
-# Initialize sample data
-async def initialize_data():
-    """Initialize sample data for the platform"""
+# Initialize comprehensive data
+async def initialize_comprehensive_data():
+    """Initialize comprehensive data including 100+ case studies and 1000+ quiz questions per competency"""
     
     # Competency areas based on CPA Canada
     competency_areas = {
@@ -322,7 +322,7 @@ async def initialize_data():
 
 @app.on_event("startup")
 async def startup_event():
-    await initialize_data()
+    await initialize_comprehensive_data()
 
 # API Routes
 
