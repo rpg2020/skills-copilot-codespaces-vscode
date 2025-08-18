@@ -1,75 +1,529 @@
-from fastapi import FastAPI, APIRouter
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
-from pathlib import Path
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
-from typing import List
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from typing import List, Optional, Dict, Any
+from datetime import datetime, timedelta
+import os
 import uuid
-from datetime import datetime
+import json
+from dotenv import load_dotenv
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
+# Load environment variables
+load_dotenv()
 
-ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+app = FastAPI(title="CPA CFE Mastery Platform", version="1.0.0")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
-
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
-
-
-# Define Models
-class StatusCheck(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
-
-# Include the router in the main app
-app.include_router(api_router)
-
+# CORS middleware
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=["*"],
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+# MongoDB setup
+MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
+DB_NAME = os.environ.get("DB_NAME", "test_database")
+EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY")
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+client = AsyncIOMotorClient(MONGO_URL)
+db: AsyncIOMotorDatabase = client[DB_NAME]
+
+# Collections
+users_collection = db.users
+progress_collection = db.progress
+chat_history_collection = db.chat_history
+cases_collection = db.cases
+questions_collection = db.questions
+study_materials_collection = db.study_materials
+
+# Pydantic models
+class User(BaseModel):
+    user_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    email: str
+    program_stage: str = "entry_level"  # entry_level, core1, core2, electives, capstone1, capstone2
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+class CompetencyProgress(BaseModel):
+    user_id: str
+    competency_area: str  # financial_reporting, strategy_governance, etc.
+    competency_type: str  # technical or enabling
+    proficiency_level: str = "A"  # A, B, C
+    progress_percentage: float = 0.0
+    strengths: List[str] = []
+    weaknesses: List[str] = []
+    last_updated: datetime = Field(default_factory=datetime.utcnow)
+
+class StudySession(BaseModel):
+    session_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    competency_area: str
+    session_type: str  # case_study, practice_questions, ai_tutor
+    duration_minutes: int = 0
+    score: Optional[float] = None
+    completed: bool = False
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+class CaseStudy(BaseModel):
+    case_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    title: str
+    competency_areas: List[str]
+    difficulty_level: str  # beginner, intermediate, advanced
+    scenario: str
+    requirements: List[str]
+    time_limit_minutes: int = 240  # 4 hours like CFE
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+class PracticeQuestion(BaseModel):
+    question_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    competency_area: str
+    proficiency_level: str  # A, B, C
+    question_text: str
+    options: Optional[List[str]] = None  # For multiple choice
+    correct_answer: str
+    explanation: str
+    reference_section: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+class ChatMessage(BaseModel):
+    message_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    session_id: str
+    message_type: str  # user, ai_tutor
+    content: str
+    context: Optional[Dict[str, Any]] = None  # Case study context, competency area, etc.
+    timestamp: datetime = Field(default_factory=datetime.utcnow)
+
+class AITutorRequest(BaseModel):
+    user_id: str
+    message: str
+    context: Optional[Dict[str, Any]] = None
+    competency_area: Optional[str] = None
+
+class StudyMaterial(BaseModel):
+    material_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    competency_area: str
+    material_type: str  # notes, flashcards, checklist, template
+    title: str
+    content: str
+    tags: List[str] = []
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+# Initialize sample data
+async def initialize_data():
+    """Initialize sample data for the platform"""
+    
+    # Competency areas based on CPA Canada
+    competency_areas = {
+        "technical": [
+            "financial_reporting",
+            "strategy_governance", 
+            "management_accounting",
+            "audit_assurance",
+            "finance",
+            "taxation"
+        ],
+        "enabling": [
+            "ethics",
+            "leadership",
+            "communication",
+            "collaboration",
+            "problem_solving"
+        ]
+    }
+    
+    # Sample case studies
+    sample_cases = [
+        {
+            "title": "Aurora Manufacturing Financial Analysis",
+            "competency_areas": ["financial_reporting", "management_accounting"],
+            "difficulty_level": "intermediate",
+            "scenario": """Aurora Manufacturing is a mid-sized company that produces custom machinery. The company is preparing for its year-end audit and needs to address several accounting issues including inventory valuation, revenue recognition for long-term contracts, and asset impairment. As the CPA, you need to analyze the financial statements and provide recommendations.""",
+            "requirements": [
+                "Analyze inventory valuation methods and recommend appropriate approach",
+                "Assess revenue recognition for percentage-of-completion contracts", 
+                "Evaluate potential asset impairment indicators",
+                "Prepare journal entries for necessary adjustments",
+                "Draft management letter recommendations"
+            ],
+            "time_limit_minutes": 180
+        },
+        {
+            "title": "TechStart Governance and Ethics Challenge",
+            "competency_areas": ["strategy_governance", "ethics", "communication"],
+            "difficulty_level": "advanced",
+            "scenario": """TechStart Inc. is a rapidly growing technology company facing governance challenges. The board of directors is concerned about executive compensation, related party transactions, and ethical issues around data privacy. You have been engaged as an advisor to address these concerns.""",
+            "requirements": [
+                "Evaluate current governance structure and identify weaknesses",
+                "Analyze executive compensation packages for reasonableness",
+                "Assess related party transaction disclosure requirements",
+                "Develop ethics policy for data privacy compliance",
+                "Present recommendations to the board"
+            ],
+            "time_limit_minutes": 240
+        }
+    ]
+    
+    # Insert sample cases if not exists
+    for case_data in sample_cases:
+        existing_case = await cases_collection.find_one({"title": case_data["title"]})
+        if not existing_case:
+            case = CaseStudy(**case_data)
+            await cases_collection.insert_one(case.dict())
+    
+    # Sample practice questions
+    sample_questions = [
+        {
+            "competency_area": "financial_reporting",
+            "proficiency_level": "B",
+            "question_text": "Which of the following is NOT a characteristic of assets under IFRS?",
+            "options": [
+                "Controlled by the entity",
+                "Result from past events", 
+                "Expected to provide future economic benefits",
+                "Must have a determinable market value"
+            ],
+            "correct_answer": "Must have a determinable market value",
+            "explanation": "Assets under IFRS must be controlled by the entity, result from past events, and provide future economic benefits. However, they do not need to have a determinable market value.",
+            "reference_section": "IFRS Framework - Elements of Financial Statements"
+        },
+        {
+            "competency_area": "audit_assurance",
+            "proficiency_level": "C", 
+            "question_text": "What is the primary purpose of analytical procedures in the planning phase of an audit?",
+            "options": [
+                "To detect material misstatements",
+                "To understand the client and assess risk",
+                "To gather sufficient appropriate evidence",
+                "To evaluate going concern assumptions"
+            ],
+            "correct_answer": "To understand the client and assess risk",
+            "explanation": "During planning, analytical procedures help auditors understand the client's business and identify areas of higher risk that require more attention.",
+            "reference_section": "CAS 520 - Analytical Procedures"
+        }
+    ]
+    
+    # Insert sample questions if not exists
+    for question_data in sample_questions:
+        existing_question = await questions_collection.find_one({"question_text": question_data["question_text"]})
+        if not existing_question:
+            question = PracticeQuestion(**question_data)
+            await questions_collection.insert_one(question.dict())
+    
+    # Sample study materials
+    sample_materials = [
+        {
+            "competency_area": "financial_reporting",
+            "material_type": "notes",
+            "title": "Revenue Recognition - IFRS 15 Summary",
+            "content": """
+# IFRS 15 Revenue Recognition
+
+## 5-Step Model:
+1. **Identify the contract** - Legally enforceable agreement
+2. **Identify performance obligations** - Distinct goods/services
+3. **Determine transaction price** - Amount entity expects to receive
+4. **Allocate transaction price** - To each performance obligation
+5. **Recognize revenue** - When/as performance obligation satisfied
+
+## Key Concepts:
+- **Control Transfer**: Revenue recognized when customer obtains control
+- **Over Time vs Point in Time**: Based on control transfer pattern
+- **Variable Consideration**: Include if highly probable no reversal
+            """,
+            "tags": ["ifrs15", "revenue", "financial_reporting", "core1"]
+        },
+        {
+            "competency_area": "ethics",
+            "material_type": "checklist",
+            "title": "Professional Ethics Decision Framework",
+            "content": """
+# Ethics Decision Checklist
+
+## Before Making Any Decision:
+- [ ] Identify all stakeholders affected
+- [ ] Consider applicable laws and regulations
+- [ ] Apply CPA Code of Professional Conduct
+- [ ] Evaluate threats to fundamental principles
+- [ ] Consider safeguards available
+
+## Fundamental Principles:
+- [ ] **Integrity** - Being straightforward and honest
+- [ ] **Objectivity** - Not allowing conflicts to compromise judgment
+- [ ] **Professional Competence** - Maintaining knowledge and skill
+- [ ] **Confidentiality** - Protecting client information
+- [ ] **Professional Behavior** - Complying with laws and avoiding discredit
+
+## Documentation:
+- [ ] Document decision-making process
+- [ ] Keep records of consultations
+- [ ] Maintain evidence of safeguards applied
+            """,
+            "tags": ["ethics", "decision_framework", "professional_conduct"]
+        }
+    ]
+    
+    # Insert sample materials if not exists
+    for material_data in sample_materials:
+        existing_material = await study_materials_collection.find_one({"title": material_data["title"]})
+        if not existing_material:
+            material = StudyMaterial(**material_data)
+            await study_materials_collection.insert_one(material.dict())
+
+@app.on_event("startup")
+async def startup_event():
+    await initialize_data()
+
+# API Routes
+
+@app.get("/api/health")
+async def health_check():
+    return {"status": "healthy", "timestamp": datetime.utcnow()}
+
+# User Management
+@app.post("/api/users", response_model=User)
+async def create_user(user: User):
+    user_dict = user.dict()
+    await users_collection.insert_one(user_dict)
+    return user
+
+@app.get("/api/users/{user_id}", response_model=User)
+async def get_user(user_id: str):
+    user = await users_collection.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return User(**user)
+
+# Progress Tracking
+@app.get("/api/users/{user_id}/progress")
+async def get_user_progress(user_id: str):
+    progress = await progress_collection.find({"user_id": user_id}, {"_id": 0}).to_list(length=None)
+    return progress
+
+@app.post("/api/users/{user_id}/progress")
+async def update_progress(user_id: str, progress: CompetencyProgress):
+    progress.user_id = user_id
+    progress_dict = progress.dict()
+    
+    # Upsert progress
+    await progress_collection.replace_one(
+        {"user_id": user_id, "competency_area": progress.competency_area},
+        progress_dict,
+        upsert=True
+    )
+    return {"status": "success", "message": "Progress updated"}
+
+# Case Studies
+@app.get("/api/cases")
+async def get_cases(competency_area: Optional[str] = None, difficulty: Optional[str] = None):
+    filter_query = {}
+    if competency_area:
+        filter_query["competency_areas"] = {"$in": [competency_area]}
+    if difficulty:
+        filter_query["difficulty_level"] = difficulty
+    
+    cases = await cases_collection.find(filter_query, {"_id": 0}).to_list(length=None)
+    return cases
+
+@app.get("/api/cases/{case_id}")
+async def get_case(case_id: str):
+    case = await cases_collection.find_one({"case_id": case_id}, {"_id": 0})
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    return case
+
+# Practice Questions
+@app.get("/api/questions")
+async def get_questions(competency_area: Optional[str] = None, proficiency_level: Optional[str] = None):
+    filter_query = {}
+    if competency_area:
+        filter_query["competency_area"] = competency_area
+    if proficiency_level:
+        filter_query["proficiency_level"] = proficiency_level
+    
+    questions = await questions_collection.find(filter_query, {"_id": 0}).to_list(length=None)
+    return questions
+
+# Study Materials
+@app.get("/api/materials")
+async def get_study_materials(competency_area: Optional[str] = None, material_type: Optional[str] = None):
+    filter_query = {}
+    if competency_area:
+        filter_query["competency_area"] = competency_area
+    if material_type:
+        filter_query["material_type"] = material_type
+    
+    materials = await study_materials_collection.find(filter_query, {"_id": 0}).to_list(length=None)
+    return materials
+
+# AI Tutor Integration
+@app.post("/api/ai-tutor/chat")
+async def chat_with_ai_tutor(request: AITutorRequest):
+    try:
+        # Create session ID for the chat
+        session_id = str(uuid.uuid4())
+        
+        # System message for CPA CFE tutor
+        system_message = """You are an expert CPA CFE (Common Final Examination) tutor and mentor. Your role is to:
+
+1. Provide detailed explanations of accounting concepts aligned with CPA Canada Competency Map
+2. Guide students through case study analysis using CFE methodology
+3. Offer constructive feedback on practice responses
+4. Help with exam strategy and time management
+5. Reference specific sections of CPA standards when relevant
+
+Key competency areas you help with:
+- Technical: Financial Reporting, Strategy & Governance, Management Accounting, Audit & Assurance, Finance, Taxation
+- Enabling: Ethics, Leadership, Communication, Collaboration, Problem-solving
+
+Always structure your responses clearly, provide practical examples, and encourage active learning. Use a supportive but professional tone."""
+
+        # Add context from competency area if provided
+        if request.competency_area:
+            system_message += f"\n\nCurrent focus area: {request.competency_area.replace('_', ' ').title()}"
+        
+        if request.context:
+            system_message += f"\n\nAdditional context: {json.dumps(request.context)}"
+
+        # Initialize AI chat
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=session_id,
+            system_message=system_message
+        ).with_model("openai", "gpt-4o")
+        
+        # Create user message
+        user_message = UserMessage(text=request.message)
+        
+        # Get AI response
+        ai_response = await chat.send_message(user_message)
+        
+        # Save chat history
+        user_chat = ChatMessage(
+            user_id=request.user_id,
+            session_id=session_id,
+            message_type="user",
+            content=request.message,
+            context=request.context
+        )
+        
+        ai_chat = ChatMessage(
+            user_id=request.user_id,
+            session_id=session_id,
+            message_type="ai_tutor",
+            content=ai_response,
+            context=request.context
+        )
+        
+        await chat_history_collection.insert_many([user_chat.dict(), ai_chat.dict()])
+        
+        return {
+            "session_id": session_id,
+            "response": ai_response,
+            "timestamp": datetime.utcnow()
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI Tutor error: {str(e)}")
+
+@app.get("/api/ai-tutor/history/{user_id}")
+async def get_chat_history(user_id: str, session_id: Optional[str] = None):
+    filter_query = {"user_id": user_id}
+    if session_id:
+        filter_query["session_id"] = session_id
+    
+    history = await chat_history_collection.find(filter_query, {"_id": 0}).sort("timestamp", 1).to_list(length=None)
+    return history
+
+# Study Sessions
+@app.post("/api/sessions", response_model=StudySession)
+async def create_study_session(session: StudySession):
+    session_dict = session.dict()
+    await db.study_sessions.insert_one(session_dict)
+    return session
+
+@app.put("/api/sessions/{session_id}")
+async def update_study_session(session_id: str, updates: dict):
+    await db.study_sessions.update_one(
+        {"session_id": session_id},
+        {"$set": {**updates, "last_updated": datetime.utcnow()}}
+    )
+    return {"status": "success"}
+
+# Dashboard Analytics
+@app.get("/api/users/{user_id}/analytics")
+async def get_user_analytics(user_id: str):
+    # Get progress across all competencies
+    progress = await progress_collection.find({"user_id": user_id}, {"_id": 0}).to_list(length=None)
+    
+    # Get recent study sessions
+    recent_sessions = await db.study_sessions.find(
+        {"user_id": user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).limit(10).to_list(length=None)
+    
+    # Calculate overall stats
+    total_sessions = await db.study_sessions.count_documents({"user_id": user_id})
+    avg_score = 0
+    if total_sessions > 0:
+        pipeline = [
+            {"$match": {"user_id": user_id, "score": {"$ne": None}}},
+            {"$group": {"_id": None, "avg_score": {"$avg": "$score"}}}
+        ]
+        result = await db.study_sessions.aggregate(pipeline).to_list(length=None)
+        if result:
+            avg_score = round(result[0]["avg_score"], 2)
+    
+    # Calculate strengths and weaknesses
+    strengths = []
+    weaknesses = []
+    for p in progress:
+        if p["progress_percentage"] >= 80:
+            strengths.extend(p.get("strengths", []))
+        elif p["progress_percentage"] < 50:
+            weaknesses.extend(p.get("weaknesses", []))
+    
+    return {
+        "progress_summary": progress,
+        "recent_sessions": recent_sessions,
+        "total_sessions": total_sessions,
+        "average_score": avg_score,
+        "strengths": list(set(strengths)),
+        "weaknesses": list(set(weaknesses)),
+        "exam_readiness": calculate_exam_readiness(progress)
+    }
+
+def calculate_exam_readiness(progress_data):
+    """Calculate overall exam readiness based on competency progress"""
+    if not progress_data:
+        return {"level": "Beginning", "percentage": 0, "recommendations": ["Start with Core 1 fundamentals"]}
+    
+    avg_progress = sum(p["progress_percentage"] for p in progress_data) / len(progress_data)
+    
+    if avg_progress >= 85:
+        level = "CFE Ready"
+        recommendations = ["Take mock CFE exams", "Focus on time management", "Review weak areas"]
+    elif avg_progress >= 70:
+        level = "Advanced"
+        recommendations = ["Complete Capstone modules", "Practice integrated cases", "Join study groups"]
+    elif avg_progress >= 50:
+        level = "Intermediate"
+        recommendations = ["Focus on elective areas", "Strengthen core competencies", "Practice case writing"]
+    else:
+        level = "Beginning"
+        recommendations = ["Complete Core 1 & 2", "Build fundamental knowledge", "Use AI tutor regularly"]
+    
+    return {
+        "level": level,
+        "percentage": round(avg_progress, 1),
+        "recommendations": recommendations
+    }
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8001)
