@@ -503,7 +503,8 @@ The company is facing several challenges that require immediate attention as man
             ]
         }
         
-        return templates.get(competency_area, [])
+        # Return templates for the competency area, or default templates if none defined
+        return templates.get(competency_area, default_templates)
 
     def _generate_question_from_template(self, template: Dict[str, Any], competency_area: str, index: int) -> Dict[str, Any]:
         """Generate a specific question from a template"""
